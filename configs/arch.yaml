@@ -1,0 +1,43 @@
+# Arsitektur dan koefisien model (BRIEF v3.0 §3-5).
+# Semua angka model ada di sini; tidak ada angka tersembunyi di kode.
+# Koefisien `analytical` adalah ASUMSI MODEL (bukan hasil pengukuran/sumber terverifikasi);
+# naskah harus menyebutnya demikian atau menambahkan sumber.
+name: systolic_v2
+
+# Presisi (byte per elemen): input A, weight B, output C
+precision_bytes:
+  input: 1
+  weight: 1
+  output: 4
+
+# Domain parameter arsitektur (§3)
+pe_array_options: [[8, 8], [16, 8], [16, 16], [32, 16], [32, 32], [64, 32]]
+pe_max: 1024
+b_l1_options: [64, 128, 256, 512, 1024, 2048]   # byte per PE
+b_l2_options: [32, 64, 128, 256, 512, 1024]     # KB
+loop_orders: [MNK, MKN, NMK, NKM, KMN, KNM]
+
+# Area (§4): A = overhead*[P*pe + P*(b_l1/1024)*rf + b_l2*sram], P = px*py
+area:
+  a_max_mm2: 5.0
+  overhead_factor: 1.15
+  pe_mm2: 0.0008
+  rf_mm2_per_kb_per_pe: 0.004
+  sram_mm2_per_kb: 0.002
+
+# analytical_v2 (§5)
+# E_pJ = dram_pj_per_byte*DRAM_B
+#      + sram_pj_per_byte_ref*sqrt(b_l2/sram_ref_kb)*SRAM_B
+#      + rf_pj_per_access_ref*sqrt(b_l1/rf_ref_bytes)*rf_accesses_per_mac*MACs
+#      + mac_pj*MACs
+# latency = max(compute, SRAM_B/sram_bytes_per_cycle, DRAM_B/dram_bytes_per_cycle)
+analytical:
+  dram_pj_per_byte: 80
+  sram_pj_per_byte_ref: 8
+  sram_ref_kb: 256
+  rf_pj_per_access_ref: 0.15
+  rf_ref_bytes: 512
+  rf_accesses_per_mac: 10
+  mac_pj: 0.8
+  sram_bytes_per_cycle: 128
+  dram_bytes_per_cycle: 16
