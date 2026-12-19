@@ -1,0 +1,5 @@
+id: bert_ffn
+M: 512
+N: 3072
+K: 768
+description: FFN BERT-Base, seq 512.

@@ -1,0 +1,7 @@
+id: resnet50_conv3x
+M: 784
+N: 128
+K: 1152
+description: >-
+  ResNet-50 conv3_x (3x3x128 -> 128) sebagai GEMM/im2col.
+  Keterbatasan: tanpa reuse sliding window.
