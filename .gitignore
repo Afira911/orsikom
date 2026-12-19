@@ -1,0 +1,29 @@
+# Hasil eksperimen: jangan di-commit kecuali tiga berkas ringkasan berikut
+results/*
+!results/summary.csv
+!results/stats.csv
+!results/reference_optimum.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Rahasia dan lingkungan lokal
+.env
+.env.*
+*.key
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
