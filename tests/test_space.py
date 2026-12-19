@@ -275,3 +275,29 @@ def test_no_float_nan_in_log_features(bert: Workload, arch: ArchSpec) -> None:
     x = space.encode(space.candidates(200, np.random.default_rng(1)))
     assert not np.isnan(x).any()
     assert math.isfinite(float(x.sum()))
+
+
+# ----------------------------------------------------- options_ok (M2b, keputusan M2 #1)
+def test_options_ok_ignores_divisibility_but_checks_categorical_options(
+    resnet: Workload, arch: ArchSpec
+) -> None:
+    space = DesignSpace(resnet, arch)
+    nondividing = make(tm1=5, tm2=3)  # TM=15 tidak membagi 784
+    assert not space.contains(nondividing)  # contains tetap ketat
+    assert space.options_ok(nondividing)  # tetapi opsi kategorikalnya sah
+    assert not space.options_ok(make(px=7, py=7))
+    assert not space.options_ok(make(px=8, py=16))  # (16,8) terdaftar, (8,16) tidak
+    assert not space.options_ok(make(b_l1=100))
+    assert not space.options_ok(make(b_l2=100))
+
+
+def test_contains_implies_options_ok(resnet: Workload, arch: ArchSpec) -> None:
+    space = DesignSpace(resnet, arch)
+    for c in space.candidates(300, np.random.default_rng(0)):
+        assert space.contains(c) and space.options_ok(c)
+
+
+def test_options_ok_respects_reduced_loop_orders(arch: ArchSpec) -> None:
+    space = DesignSpace(Workload(id="t", M=4, N=4, K=4), small_arch(arch))  # loop: MNK, KMN
+    assert space.options_ok(make(loop_order="KMN"))
+    assert not space.options_ok(make(loop_order="NKM"))
