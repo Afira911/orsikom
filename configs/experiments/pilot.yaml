@@ -1,0 +1,18 @@
+# Pilot (BRIEF v3.0 §7): 5 metode x 2 workload x seed 42,123 = 20 run x 60 evaluasi.
+# Tag git `pilot-1` sebelum run resmi.
+exp_id: pilot-1
+backend: analytical_v2
+methods: [random, vanilla_gp_bo, llm_only, llm_bo_nofb, cf_llm_bo]
+workloads: [resnet50_conv3x, bert_ffn]
+seeds: [42, 123]
+budget: 60
+n_llm: 20
+vanilla_n_init: 10
+llm:
+  provider: gemini
+  model: gemini-3.5-flash
+  temperature: 0.7
+gp:
+  pool_size: 2000
+  ei_xi: 0.01
+  penalty_lambda: 1.5
