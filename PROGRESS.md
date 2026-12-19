@@ -55,3 +55,37 @@ Catatan kemajuan per sesi. Tambahkan di bawah; jangan menimpa isi lama.
 
 **Risiko**
 - Kontrak ini dipakai M2–M9 kedua orang; perubahan setelah merge butuh PR berdua.
+
+_Pembaruan: M1 sudah merged ke `main` (PR #1, merge commit 0be97bd)._
+
+## 2026-12-19 — Brief v3.0 · Orang 1 · M2 Ruang + kendala — MENUNGGU REVIEW
+
+**Diubah/dibuat** (branch `feat/M2-ruang-kendala`, dari `main` @ 0be97bd)
+- `src/cfbo/space.py`: `DesignSpace` (`sample`, `candidates(n, rng, exclude)`, `contains`, `encode → (n,16)`, `describe`, `size`, `pairs`) + fungsi bantu `divisors`, `factor_pairs`, `count_factor_pairs`
+- `src/cfbo/constraints.py`: `ConstraintChecker(workload, arch)` dengan `check(cfg) → list[Diagnostic]` dan `area_mm2(cfg)`
+- `tests/conftest.py` (fixture `arch`, `resnet`, `bert` dari `configs/`), `tests/test_space.py`, `tests/test_constraints.py`
+- Tes ditulis lebih dulu (merah: 2 error collection), lalu implementasi.
+
+**Verifikasi**: `ruff check .` → All checks passed; `pytest -q` → 153 passed (98 lama + 55 baru).
+
+**Cek kewarasan (bukan M3; skrip di luar repo)**: 40.000 sampel/workload, seed 12345: VMR ResNet 25,11% (brief ≈25%), BERT 15,70% (brief ≈16%); AREA_BUDGET_EXCEEDED 19,2% (brief ≈19%). Tidak ada deviasi >2 poin persen. Frekuensi per kode (sampel yang melanggar, bisa tumpang tindih): ResNet L1 56,9% · L2 23,6% · PE 16,7% · AREA 19,2%; BERT L1 65,9% · L2 48,1% · PE 16,7% · AREA 19,2%. Profil resmi tetap `scripts/profile_space.py` di M3.
+
+**Ukuran ruang (dihitung tangan di tes, cocok dengan kode)**: ResNet 906.992.640 titik; BERT 1.905.314.400 titik (±1–2 miliar, sesuai M3).
+
+**Keputusan interpretasi — WAJIB DIPERIKSA REVIEWER (brief tidak eksplisit)**
+1. **`contains` ketat**: `contains(cfg)` bernilai False bila t1·t2 tidak membagi D (selain opsi PE/b_l1/b_l2 harus terdaftar). Akibatnya usulan LLM dengan TM∤M akan diperlakukan sebagai "di luar domain" (retry lalu fallback, §6), dan `FACTOR_DIVISIBILITY_ERROR` tidak pernah sampai ke diagnosis LLM; kode itu hanya muncul bila `ConstraintChecker` dipakai pada config dari luar ruang. Alternatif: M7 (parse) hanya mengecek opsi kategorikal sehingga config TM∤M dievaluasi lalu diberi diagnosis FACTORS. **Perlu keputusan berdua sebelum M7**, karena mengubah apa yang LLM lihat pada RQ1.
+2. **Angka FACTOR_DIVISIBILITY_ERROR**: satu `Diagnostic` per dimensi yang melanggar; `required = ceil(D/T)·T` (ukuran terlapis), `capacity = D`, `unit = "elements"`, `excess_ratio = required/capacity − 1 > 0`; dimensi disebut di `raw_message` (mis. `"TM=15 does not divide M=784"`). Brief mendefinisikan `raw_message` untuk pesan mentah Timeloop; di sini dipakai juga untuk FACTORS karena `breakdown` dibatasi {A,B,C}.
+3. L1: `required`, `breakdown` dalam byte; L2: dalam KB (`unit="KB"`, breakdown juga KB); `tensor` = penyumbang terbesar, seri dipecah menurut urutan A, B, C.
+4. Batas inklusif: `required == capacity` valid. Area dibandingkan float apa adanya (`A <= A_max`, tanpa toleransi).
+5. Urutan diagnosis tetap: FACTOR, PE, L1, L2, AREA. Presisi (1/1/4 B) dan batas (`pe_max`, `a_max_mm2`) dibaca dari `ArchSpec`.
+6. `sample`: seragam atas daftar pasangan (t1,t2) per dimensi dan atas tiap opsi kategorikal (urutan tarikan RNG: M, N, K, loop, PE, b_l1, b_l2).
+7. `candidates(n, rng, exclude)`: `exclude` berisi `config_hash` (cocok dengan `RunState.tried_hashes`); ValueError bila n > size(); RuntimeError bila ruang hampir habis (tanpa hasil sebagian).
+8. `encode`: tepat 6 loop_order (16 fitur); nilai dijamin ∈ [0,1] hanya untuk config anggota ruang. `describe()` berbahasa Inggris (untuk prompt) dan berisi daftar pembagi tiap dimensi.
+
+**Belum selesai**
+- Review/approval Orang 2 dan merge `feat/M2-ruang-kendala`.
+- Keputusan #1 di atas (sebelum M7).
+- M3 (analytical_v2 + optimum referensi) berikutnya.
+
+**Risiko**
+- Keputusan #1 memengaruhi desain eksperimen (diagnosis faktor tak terlihat oleh LLM); sebaiknya diputuskan sebelum pilot.
