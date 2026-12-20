@@ -210,6 +210,7 @@ Angka penalti di §4 dihitung ulang: 1,5·(0,1 + log10(1,014)) ≈ 0,159 dan 1,5
 1. `AnalyticalEvaluator.version = "brief-3.0"` **sengaja tidak ikut naik**: itu versi rumus §5, dan rumus §5 tidak berubah di v3.1 maupun v3.2 (yang berubah hanya §3/§4 diagnosis dan catatan ruang, tanpa menyentuh angka model). Ia masuk `meta.json` sebagai `backend_version`, terpisah dari `brief_version`. Bila rumus atau koefisien §5/`arch.yaml` berubah, nilainya harus dinaikkan.
 2. `scripts/ref_optimum.py` dihapus (duplikat dari `cfbo ref-optimum`; tidak ada yang mengimpornya, hanya satu komentar di `tests/test_cli.py` dan catatan sejarah di PROGRESS). `scripts/profile_space.py` tetap, karena brief M3 menyebutnya dan belum ada subperintah CLI-nya.
 
+<<<<<<< HEAD
 ## 2026-12-19 — Brief v3.1 · Orang 2 · M6 GP-BO + vanilla — MENUNGGU REVIEW ORANG 1
 
 **Dibuat/diubah** (branch `feat/M6-gp-bo`, dari `main` @ dc4baba)
@@ -236,3 +237,42 @@ Angka penalti di §4 dihitung ulang: 1,5·(0,1 + log10(1,014)) ≈ 0,159 dan 1,5
 **Belum selesai / terbuka**
 - Review Orang 1. Setelah M7 siap, M8 (`llm_bo_nofb`, `cf_llm_bo`) memakai `GPBOOptimizer` ini.
 - v3.2 (M2 #1/#2) sudah ter-merge (PR #10) dan `BRIEF_VERSION` sudah 3.2; M6 tidak terpengaruh karena pool GP memakai `DesignSpace.candidates` (strict). Parser LLM dengan `options_ok` baru relevan di M7.
+=======
+## 2026-12-20 — Brief v3.2 · Orang 1 · M9 Analisis — MENUNGGU REVIEW ORANG 2
+
+Branch `feat/M9-analisis`. M9 dikerjakan lebih dulu karena M4 (Orang 1) dan M6 (Orang 2) sedang berjalan dan M9 tidak bergantung pada keduanya.
+
+**Diubah/dibuat**
+- `src/cfbo/analysis/aggregate.py`: `discover_runs`, `aggregate(strict, expected)`, `typed_evals`, `write_all_evals`, `analyze_experiment`, `expected_run_ids`.
+- `src/cfbo/analysis/metrics.py`: VMR, best valid EDP, iterasi valid pertama, repair rate, best-so-far, kurva median+IQR, gap ke optimum referensi, `summarize`, `load_reference`.
+- `src/cfbo/analysis/stats.py`: Wilcoxon berpasangan per (workload, seed), Holm per keluarga, `default_comparisons` (uji utama RQ1 ditandai `primary`).
+- `src/cfbo/analysis/plots.py`: konvergensi per workload, batang VMR, batang repair rate; PDF vektor deterministik.
+- `src/cfbo/analysis/__main__.py`: `python -m cfbo.analysis aggregate|analyze` (lihat keputusan 2).
+- `.gitignore` (`results/<exp_id>/summary.csv` dan `stats.csv` bisa di-commit; pola lama hanya meloloskan `results/summary.csv`): sengaja TIDAK ada di PR ini, dikirim sebagai patch/PR terpisah.
+- Tes baru: `tests/synth_runs.py` (pembangun run sintetis lewat `RunStore` asli), `test_aggregate.py` (27), `test_metrics.py` (24), `test_stats.py` (22), `test_plots.py` (10), `test_analyze.py` (10).
+
+**Verifikasi**
+- `ruff check .` → All checks passed; `ruff format --check .` → 58 files already formatted.
+- `pytest -q` → 464 passed (sebelumnya 371).
+- Uji mutasi: 13 kerusakan kode disuntikkan (pembagi repair rate, ffill best-so-far, basis log gap, Holm tanpa monotonisitas, Holm menghitung NaN, pasangan menurut urutan, strict tanpa cek fallback/status/jumlah baris, batas fallback `>=`, dst.); semuanya ditangkap tes.
+- Integrasi nyata: `cfbo full` untuk `random` (analytical_v2, 2 workload × 10 seed × 60 evaluasi) lalu `analyze --config` dengan `results/reference_optimum.json`: exit 0, 20 run, 1200 evaluasi, semua keluaran dan PDF terbentuk. Sanity (hanya random): VMR median 0,242 (resnet) dan 0,142 (bert); gap median 1,25 dan 1,61 dekade; tidak ada run di bawah optimum eksak.
+
+**Keputusan yang butuh persetujuan Orang 2** (brief tidak menetapkannya)
+1. Keluaran di `results/<exp_id>/`: `all_evals.csv`, `summary.csv`, `stats.csv`, `figures/*.pdf`, ditambah `run_metrics.csv` (tidak ada di §7; per-run, berisi token, fallback, `bo_improved` untuk laporan M10; tidak di-commit).
+2. `cli.py` milik Orang 2, jadi tidak diubah. `cfbo aggregate/analyze` masih exit 2. Penyambungan: panggil `cfbo.analysis.__main__.main` dengan sisa argumen (opsi sama: `--exp-id --results-dir --config --strict`/`--lenient --reference`).
+3. Kurva konvergensi: median/IQR hanya atas run yang sudah punya titik valid; panel bawah memuat jumlah run yang belum punya; bagian kurva dengan run belum valid digambar putus-putus (median bisa naik karena run baru masuk, itu artefak, bukan kemunduran). Iterasi tanpa titik valid sama sekali kosong.
+4. Repair rate = valid/upaya per run; tidak terdefinisi bila tanpa upaya repair (NaN, bukan 0). `summary.csv` memuat median per run dan nilai pooled; gambar memakai median per run.
+5. Statistik: pasangan = (workload, seed); dua sisi; pasangan dengan nilai kosong dibuang (`n_dropped`), tanpa imputasi; Holm per keluarga (RQ1: cf vs nofb pada repair rate dan VMR, keduanya `primary`; RQ2: cf vs empat metode lain pada best log10 EDP). Bila metode belum lengkap (sanity) uji yang tak mungkin dilewati dengan peringatan.
+6. `--strict` menolak: skema §7, status bukan completed, jumlah baris ≠ `n_evals_done`, meta tak cocok path/baris, `fallback_count` ≠ jumlah baris `fallback_random`, `llm_log` rusak, backend campuran, run hilang/berlebih terhadap grid YAML. Hanya peringatan: fallback > 5% (§6), pohon git kotor, commit campuran.
+7. Best EDP di bawah optimum referensi berlabel `exact` dianggap galat (`MetricsError`); gap kosong bila backend run ≠ backend referensi.
+8. Modul `aggregate` dan `plots.save_pdf` melakukan I/O (tepi sisi analisis); fungsi `metrics`/`stats` dan pembuat `Figure` murni.
+
+**Belum selesai**
+- Penyambungan `cfbo aggregate/analyze` di `cli.py` (Orang 2).
+- Belum diuji pada hasil metode LLM/GP (M6–M8 belum ada); kolom token, fallback, repair, `bo_improved` baru teruji pada data sintetis.
+- Tabel naskah: angka yang sudah digambar tidak perlu diulang di tabel (jurnal menolak duplikasi).
+
+**Risiko**
+- Definisi 3 dan 5 memengaruhi apa yang dilaporkan di naskah; sebaiknya disepakati sebelum pilot.
+- Tidak bisa `git push` dari sesi ini; PR harus dibuka dari patch terlampir.
+>>>>>>> M9: analisis (aggregate --strict, metrik, Wilcoxon+Holm, gambar PDF)
