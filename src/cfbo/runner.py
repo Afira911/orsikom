@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from cfbo import BRIEF_VERSION
 from cfbo.contracts import ArchSpec, Evaluator, Optimizer, RunState, Workload
 from cfbo.optimizers.base import METHOD_IDS
+from cfbo.optimizers.gp_bo import VanillaGPBO
 from cfbo.optimizers.random_search import RandomSearch
 from cfbo.space import DesignSpace
 from cfbo.store import (
@@ -121,9 +122,28 @@ def _build_random(spec: RunSpec, space: DesignSpace) -> Optimizer:
     return RandomSearch(space, spec.seed, METHOD_IDS["random"])
 
 
-_FACTORIES: dict[str, Callable[[RunSpec, DesignSpace], Optimizer]] = {"random": _build_random}
+def _build_vanilla(spec: RunSpec, space: DesignSpace) -> Optimizer:
+    if spec.gp is None:
+        raise ValueError(
+            "vanilla_gp_bo memerlukan pengaturan gp (pool_size, ei_xi, penalty_lambda)"
+        )
+    if spec.vanilla_n_init is None:
+        raise ValueError("vanilla_gp_bo memerlukan vanilla_n_init")
+    return VanillaGPBO(
+        space,
+        spec.seed,
+        n_init=spec.vanilla_n_init,
+        pool_size=spec.gp.pool_size,
+        ei_xi=spec.gp.ei_xi,
+        penalty_lambda=spec.gp.penalty_lambda,
+    )
+
+
+_FACTORIES: dict[str, Callable[[RunSpec, DesignSpace], Optimizer]] = {
+    "random": _build_random,
+    "vanilla_gp_bo": _build_vanilla,
+}
 _PENDING = {
-    "vanilla_gp_bo": "M6",
     "llm_only": "M7-M8",
     "llm_bo_nofb": "M7-M8",
     "cf_llm_bo": "M7-M8",
@@ -353,18 +373,18 @@ def _new_meta(
 
 
 def _progress(
-    meta: dict[str, Any], state: RunState, n_done: int, optimizer: Optimizer, base_warnings: int
+    meta: dict[str, Any], state: RunState, n_done: int, warnings_total: int
 ) -> dict[str, Any]:
-    """Meta dengan penghitung terbaru. `n_done` = baris yang sudah tertulis di evals.csv."""
+    """Meta dengan penghitung terbaru. `n_done` = baris yang sudah tertulis di evals.csv;
+    `warnings_total` = ConvergenceWarning sampai iterasi terakhir yang sudah tertulis."""
     fallbacks = sum(
         1 for s in state.history[:n_done] if s.proposal.candidate_source == "fallback_random"
     )
-    warnings = base_warnings + int(getattr(optimizer, "convergence_warnings", 0))
     return {
         **meta,
         "n_evals_done": n_done,
         "fallback_count": fallbacks,
-        "convergence_warnings": warnings,
+        "convergence_warnings": warnings_total,
     }
 
 
@@ -430,6 +450,7 @@ def run_one(
     store = RunStore(run_dir)
     state = RunState()
     base_warnings = 0
+    warnings_total = 0
 
     if store.exists():
         if not resume:
@@ -445,9 +466,9 @@ def run_one(
         if meta["status"] == "completed":  # validate_meta menjamin n_evals_done == budget
             return RunOutcome(spec.run_id, run_dir, "completed", n_done, resumed_from)
         store.ensure_files()
-        base_warnings = meta["convergence_warnings"]
+        base_warnings = warnings_total = meta["convergence_warnings"]
         meta = {**meta, "status": "running", "abort_reason": None, "finished_utc": None}
-        store.write_meta(_progress(meta, state, n_done, optimizer, base_warnings))
+        store.write_meta(_progress(meta, state, n_done, warnings_total))
     else:
         meta = _new_meta(spec, evaluator, git, now())
         store.create(meta)
@@ -472,13 +493,16 @@ def run_one(
                 )
             )
             n_done = it
-            meta = _progress(meta, state, n_done, optimizer, base_warnings)
+            # Hanya peringatan sampai iterasi yang sudah tertulis: iterasi yang gagal akan
+            # diulang saat resume, sehingga tidak boleh terhitung dua kali.
+            warnings_total = base_warnings + int(getattr(optimizer, "convergence_warnings", 0))
+            meta = _progress(meta, state, n_done, warnings_total)
             store.write_meta(meta)
         meta = {**meta, "status": "completed", "finished_utc": now()}
         store.write_meta(meta)
     except BaseException as exc:
         try:
-            aborted = _progress(meta, state, n_done, optimizer, base_warnings)
+            aborted = _progress(meta, state, n_done, warnings_total)
             aborted = {
                 **aborted,
                 "status": "aborted",

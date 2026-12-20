@@ -137,7 +137,7 @@ def test_spec_hash_stable_and_sensitive(make_spec, bert: Workload, arch: Any) ->
 def test_build_optimizer_random_and_unimplemented(make_spec, resnet: Workload, arch: Any) -> None:
     space = DesignSpace(resnet, arch)
     assert isinstance(build_optimizer(make_spec(), space), RandomSearch)
-    for method in ("vanilla_gp_bo", "llm_only", "llm_bo_nofb", "cf_llm_bo"):
+    for method in ("llm_only", "llm_bo_nofb", "cf_llm_bo"):
         with pytest.raises(NotImplementedError, match=method):
             build_optimizer(make_spec(method=method), space)
 
@@ -296,9 +296,10 @@ def test_convergence_warnings_hook_accumulates_over_resume(
     with pytest.raises(RuntimeError):
         _go(spec, tmp_path, optimizer=Warny(RandomSearch(space, 42)), evaluator=FailAtCall(6))
     st = RunStore(run_dir_for(tmp_path, spec))
-    assert st.read_meta()["convergence_warnings"] == 6  # 5 sukses + iterasi 6 yang gagal
+    assert st.read_meta()["convergence_warnings"] == 5  # hanya iterasi 1-5 yang tertulis
     _go(spec, tmp_path, optimizer=Warny(RandomSearch(space, 42)), resume=True)
-    assert st.read_meta()["convergence_warnings"] == 6 + 5  # iterasi 6..10 dihitung lagi
+    # Sama dengan run tanpa henti (10 iterasi): iterasi 6 yang gagal tidak terhitung dua kali.
+    assert st.read_meta()["convergence_warnings"] == 10
 
 
 # ------------------------------------------------------------------------------ aborted

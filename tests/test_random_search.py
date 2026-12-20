@@ -112,3 +112,16 @@ def test_proposals_are_in_space_and_never_factor_violations(
         assert space.contains(p.cfg)
         assert all(d.code != "FACTOR_DIVISIBILITY_ERROR" for d in checker.check(p.cfg))
         state.add(p, ev.evaluate(p.cfg))
+
+
+def test_stage_is_configurable_and_defaults_to_random(space: DesignSpace) -> None:
+    assert RandomSearch(space, seed=1).propose(RunState(), 1).stage == "random"
+    for stage in ("init", "bo", "llm"):
+        p = RandomSearch(space, seed=1, stage=stage).propose(RunState(), 1)
+        assert p.stage == stage and p.candidate_source == "random"
+
+
+def test_stage_does_not_change_the_sampled_config(space: DesignSpace) -> None:
+    a = RandomSearch(space, seed=9).propose(RunState(), 3)
+    b = RandomSearch(space, seed=9, stage="init").propose(RunState(), 3)
+    assert a.cfg == b.cfg
