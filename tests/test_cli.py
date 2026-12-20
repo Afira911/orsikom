@@ -320,7 +320,7 @@ def test_pilot_and_full_run_with_gemini_provider(tmp_path: Path, cmd: str) -> No
 
 
 # ---------------------------------------------------------- CLI: subperintah milik peran lain
-@pytest.mark.parametrize("cmd", ["aggregate", "analyze", "ref-optimum"])
+@pytest.mark.parametrize("cmd", ["aggregate", "analyze"])
 def test_not_yet_implemented_subcommands_fail_hard(capsys, cmd: str) -> None:
     assert _run([cmd]) == 2
     assert "belum" in capsys.readouterr().err
@@ -344,3 +344,98 @@ def test_experiment_dict_roundtrip_is_not_mutated() -> None:
     ExperimentConfig.model_validate(data)
     assert data == snapshot
     json.dumps(ExperimentConfig.model_validate(data).model_dump())
+
+
+# ------------------------------------------------------------------ CLI: ref-optimum
+class _RefStub:
+    """Pengganti find_optimum/verify_optimum/optimum_record; mencatat argumen pemanggilan."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, cfg: Any, *, fail_on: str | None = None):
+        import types
+
+        from cfbo import cli as cli_module
+
+        self.calls: list[tuple[str, Any]] = []
+        res = types.SimpleNamespace(
+            size=100, n_valid=10, edp=1e6, energy_uj=2.0, latency_cycles=3.0, area_mm2=1.5,
+            n_at_optimum=1, config=cfg, wall_time_s=0.1, label="exact",
+        )  # fmt: skip
+
+        def find(w: Workload, arch: ArchSpec, *, chunk_size: int, progress: Any) -> Any:
+            self.calls.append(("find", (w.id, chunk_size, progress)))
+            return res
+
+        def verify(w: Workload, arch: ArchSpec, result: Any, *, n_random: int, seed: int) -> Any:
+            self.calls.append(("verify", (w.id, n_random, seed)))
+            return types.SimpleNamespace(
+                ok=w.id != fail_on, optimum_rel_error=0.0, vector_vs_scalar_max_rel_error=0.0,
+                n_sampled_better_than_optimum=0, n_sampled_valid=5,
+            )  # fmt: skip
+
+        def record(result: Any, w: Workload, arch: ArchSpec, rep: Any) -> dict[str, Any]:
+            return {"workload": w.id, "log10_edp": 6.0}
+
+        monkeypatch.setattr(cli_module, "find_optimum", find)
+        monkeypatch.setattr(cli_module, "verify_optimum", verify)
+        monkeypatch.setattr(cli_module, "optimum_record", record)
+
+
+@pytest.fixture
+def ref_cfg(resnet: Workload, arch: ArchSpec) -> Any:
+    import numpy as np
+
+    from cfbo.space import DesignSpace
+
+    return DesignSpace(resnet, arch).sample(np.random.default_rng(0))
+
+
+def _ref_args(out: Path, *extra: str) -> list[str]:
+    return ["ref-optimum", "--configs-dir", str(CONFIGS), "--out", str(out), *extra]
+
+
+def test_ref_optimum_writes_records_for_both_workloads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ref_cfg: Any, capsys
+) -> None:
+    stub = _RefStub(monkeypatch, ref_cfg)
+    out = tmp_path / "deep" / "reference_optimum.json"
+    assert _run(_ref_args(out)) == 0
+    records = json.loads(out.read_text(encoding="utf-8"))
+    assert [r["workload"] for r in records] == ["resnet50_conv3x", "bert_ffn"]
+    text = capsys.readouterr().out
+    assert "resnet50_conv3x" in text and "bert_ffn" in text and str(out) in text
+    assert [c[0] for c in stub.calls] == ["find", "verify", "find", "verify"]
+
+
+def test_ref_optimum_passes_options_through(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ref_cfg: Any
+) -> None:
+    stub = _RefStub(monkeypatch, ref_cfg)
+    args = _ref_args(tmp_path / "o.json", "--n-verify", "7", "--seed", "3", "--chunk-size", "1024")
+    assert _run([*args, "--workloads", "bert_ffn"]) == 0
+    assert stub.calls == [("find", ("bert_ffn", 1024, None)), ("verify", ("bert_ffn", 7, 3))]
+
+
+def test_ref_optimum_verification_failure_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ref_cfg: Any, capsys
+) -> None:
+    _RefStub(monkeypatch, ref_cfg, fail_on="bert_ffn")  # workload ke-2 gagal verifikasi
+    out = tmp_path / "o.json"
+    assert _run(_ref_args(out)) == 1
+    assert "GAGAL" in capsys.readouterr().err
+    assert not out.exists()  # semua-atau-tidak-sama-sekali, seperti scripts/ref_optimum.py
+
+
+def test_ref_optimum_unknown_workload_is_usage_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ref_cfg: Any, capsys
+) -> None:
+    stub = _RefStub(monkeypatch, ref_cfg)
+    out = tmp_path / "o.json"
+    assert _run(_ref_args(out, "--workloads", "ghost")) == 2
+    assert "ghost" in capsys.readouterr().err
+    assert stub.calls == [] and not out.exists()
+
+
+def test_ref_optimum_missing_arch_is_usage_error(tmp_path: Path, capsys) -> None:
+    args = ["ref-optimum", "--configs-dir", str(tmp_path), "--out", str(tmp_path / "o.json")]
+    assert _run(args) == 2
+    assert "arch.yaml" in capsys.readouterr().err
