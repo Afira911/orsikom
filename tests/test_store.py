@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from cfbo import store
+from cfbo import BRIEF_VERSION, store
 from cfbo.contracts import DesignConfig, Proposal, RunState, Step
 from cfbo.space import DesignSpace
 from cfbo.store import (
@@ -73,7 +73,7 @@ def _valid_and_invalid(space: DesignSpace) -> tuple[Step, Step]:
 
 def _meta(**over: Any) -> dict[str, Any]:
     base: dict[str, Any] = {
-        "brief_version": "3.0",
+        "brief_version": BRIEF_VERSION,
         "config_hash": "0" * 64,
         "git_commit": "abc123",
         "git_dirty": False,

@@ -17,6 +17,7 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from cfbo import BRIEF_VERSION
 from cfbo.contracts import ArchSpec, Evaluator, Workload
 from cfbo.runner import (
     ConfigError,
@@ -66,7 +67,8 @@ def default_evaluator_factory(backend: str, workload: Workload, arch: ArchSpec) 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="cfbo", description="CF-LLM-BO: eksperimen tiling dan hierarki memori (brief v3.0)"
+        prog="cfbo",
+        description=f"CF-LLM-BO: eksperimen tiling dan hierarki memori (brief v{BRIEF_VERSION})",
     )
     sub = parser.add_subparsers(dest="command", required=True)
     for name in RUN_COMMANDS:
