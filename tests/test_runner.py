@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+import cfbo
 from cfbo.contracts import DesignConfig, EvalResult, Optimizer, Proposal, RunState, Workload
 from cfbo.optimizers.base import METHOD_IDS
 from cfbo.optimizers.random_search import RandomSearch
@@ -171,7 +172,7 @@ def test_meta_completed_contents(make_spec, tmp_path: Path) -> None:
     _go(spec, tmp_path)
     meta = RunStore(run_dir_for(tmp_path, spec)).read_meta()
     validate_meta(meta)
-    assert meta["brief_version"] == "3.0"
+    assert meta["brief_version"] == cfbo.BRIEF_VERSION
     assert meta["status"] == "completed" and meta["abort_reason"] is None
     assert meta["n_evals_done"] == 12 and meta["budget"] == 12
     assert meta["run_id"] == spec.run_id and meta["exp_id"] == "exp1"

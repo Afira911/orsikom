@@ -177,3 +177,16 @@ Pengamatan (bukan penyetelan): optimum memakai PE maksimum 32×32 dan tile L1 ke
 **Risiko**
 - Backend tetap `analytical_v2` sampai gerbang M4 diputuskan; bila Timeloop lulus, optimum referensi tetap hanya berlaku untuk `analytical_v2`.
 - `google-genai` dan CI GitHub belum teruji dari sisi saya (lihat catatan M0).
+
+## 2026-12-19 — Brief v3.1 · Orang 2 · satu sumber `BRIEF_VERSION`
+
+**Temuan Orang 1 benar, dan penyebabnya ketemu**: PR #5 (`fix/brief-version-single-source`) ter-merge dalam keadaan kosong (branch kedua tidak punya commit baru), jadi perbaikan versi tidak pernah masuk `main`. Dibuat ulang terhadap `main` terbaru.
+
+**Diubah**
+- `store.py`, `runner.py`, `cli.py` mengimpor `cfbo.BRIEF_VERSION`; tidak ada lagi konstanta kembar. `src/cfbo/__init__.py` (file Orang 1, atas usulannya) → `"3.1"`.
+- `tests/test_brief_version.py` (baru): konstanta harus sama dengan judul brief dan baris terakhir tabel §10. Terbukti gagal bila judul brief dinaikkan tanpa konstanta. Tes M5 tidak lagi memakai literal `"3.0"`.
+- Sengaja tidak diubah: `AnalyticalEvaluator.version = "brief-3.0"` (versi rumus §5, yang tidak berubah di v3.1).
+
+**Verifikasi**: `ruff check .` dan `ruff format --check .` bersih; `pytest -q` → 367 passed.
+
+**Catatan untuk v3.2**: karena tes di atas, PR yang menaikkan judul brief harus menaikkan `cfbo.BRIEF_VERSION` di PR yang sama.

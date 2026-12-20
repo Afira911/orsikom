@@ -27,12 +27,12 @@ from typing import Any, Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from cfbo import BRIEF_VERSION
 from cfbo.contracts import ArchSpec, Evaluator, Optimizer, RunState, Workload
 from cfbo.optimizers.base import METHOD_IDS
 from cfbo.optimizers.random_search import RandomSearch
 from cfbo.space import DesignSpace
 from cfbo.store import (
-    BRIEF_VERSION,
     RunStore,
     StoreError,
     format_eval_row,

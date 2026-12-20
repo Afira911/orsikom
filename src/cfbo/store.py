@@ -25,6 +25,7 @@ from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
+from cfbo import BRIEF_VERSION
 from cfbo.contracts import (
     DesignConfig,
     Diagnostic,
@@ -33,8 +34,6 @@ from cfbo.contracts import (
     Step,
     violation_severity,
 )
-
-BRIEF_VERSION = "3.0"
 
 EVAL_COLUMNS: tuple[str, ...] = (
     "run_id", "method", "workload", "seed", "iter", "stage", "candidate_source", "is_repair",
