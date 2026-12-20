@@ -202,3 +202,10 @@ Pengamatan (bukan penyetelan): optimum memakai PE maksimum 32×32 dan tile L1 ke
 Branch `docs/brief-v3.2` (dari `main` @ dc4baba + commit chore di branch lain). Mengubah `BRIEF_CF-LLM-BO.md`, salinannya `CLAUDE.md`, dan `BRIEF_VERSION` → `"3.2"` (satu konstanta; `tests/test_brief_version.py` mengikatnya ke judul dan baris terakhir §10).
 Isi perubahan: (a) §4 alur bersama `CheckedEvaluator`; (b) §4 angka FACTOR_DIVISIBILITY_ERROR (`required = ceil(D/T)·T`, `capacity = D`, `unit "elements"`, `raw_message "T<d>=<T> does not divide <d>=<D>"`) dan catatan skala severity kecil sebagai keputusan sadar; (c) §6 definisi "di luar domain" = `options_ok`, tile yang tak membagi tetap dievaluasi dan didiagnosis; (d) §7 `options_ok` di daftar API `DesignSpace`; (e) §10 baris 3.2.
 Angka penalti di §4 dihitung ulang: 1,5·(0,1 + log10(1,014)) ≈ 0,159 dan 1,5·(0,1 + log10(21)) ≈ 2,133.
+## 2026-12-20 — Brief v3.1 · Orang 1 · Review `cfbo ref-optimum` (PR #8) dan jawaban atas PR #7/#8
+
+**Review PR #8 — tanpa temuan.** `cfbo ref-optimum` memanggil `find_optimum`/`verify_optimum`/`optimum_record` apa adanya. Saya menjalankan `python -m cfbo.cli ref-optimum --out <scratch>` pada `main` @ dc4baba dan membandingkan JSON-nya dengan `results/reference_optimum.json` (hasil M3): kedua workload **identik** di luar `wall_time_s` (EDP 3,83082e7 dan 3,28354e9; verifikasi ok). Pada `main` yang sama: `ruff check .` bersih, `ruff format --check .` 54 berkas terformat, `pytest -q` → 371 passed.
+
+**Jawaban untuk Orang 2**
+1. `AnalyticalEvaluator.version = "brief-3.0"` **sengaja tidak ikut naik**: itu versi rumus §5, dan rumus §5 tidak berubah di v3.1 maupun v3.2 (yang berubah hanya §3/§4 diagnosis dan catatan ruang, tanpa menyentuh angka model). Ia masuk `meta.json` sebagai `backend_version`, terpisah dari `brief_version`. Bila rumus atau koefisien §5/`arch.yaml` berubah, nilainya harus dinaikkan.
+2. `scripts/ref_optimum.py` dihapus (duplikat dari `cfbo ref-optimum`; tidak ada yang mengimpornya, hanya satu komentar di `tests/test_cli.py` dan catatan sejarah di PROGRESS). `scripts/profile_space.py` tetap, karena brief M3 menyebutnya dan belum ada subperintah CLI-nya.
