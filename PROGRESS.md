@@ -197,6 +197,11 @@ Pengamatan (bukan penyetelan): optimum memakai PE maksimum 32×32 dan tile L1 ke
 - Verifikasi: `ruff check .` dan `ruff format --check .` bersih; `pytest -q` → 371 passed (5 tes baru dengan stub). Dijalankan sungguhan: `cfbo ref-optimum --n-verify 200` menghasilkan JSON identik dengan `scripts/ref_optimum.py --n-verify 200` (di luar field waktu), ±16 s untuk dua workload.
 - Usul untuk Orang 1: `scripts/ref_optimum.py` kini duplikat. Jadikan pembungkus tipis (`raise SystemExit(cfbo.cli.main(["ref-optimum", *sys.argv[1:]]))`) atau hapus, supaya hanya ada satu jalur. Catatan: opsi `--arch`/`--workloads-dir` pada skrip diganti `--configs-dir`/`--workloads` pada CLI agar seragam dengan subperintah lain.
 
+## 2026-12-20 — Brief v3.2 · Orang 1 · Draf brief v3.2 (keputusan M2 #1 dan #2) — MENUNGGU APPROVAL ORANG 2
+
+Branch `docs/brief-v3.2` (dari `main` @ dc4baba + commit chore di branch lain). Mengubah `BRIEF_CF-LLM-BO.md`, salinannya `CLAUDE.md`, dan `BRIEF_VERSION` → `"3.2"` (satu konstanta; `tests/test_brief_version.py` mengikatnya ke judul dan baris terakhir §10).
+Isi perubahan: (a) §4 alur bersama `CheckedEvaluator`; (b) §4 angka FACTOR_DIVISIBILITY_ERROR (`required = ceil(D/T)·T`, `capacity = D`, `unit "elements"`, `raw_message "T<d>=<T> does not divide <d>=<D>"`) dan catatan skala severity kecil sebagai keputusan sadar; (c) §6 definisi "di luar domain" = `options_ok`, tile yang tak membagi tetap dievaluasi dan didiagnosis; (d) §7 `options_ok` di daftar API `DesignSpace`; (e) §10 baris 3.2.
+Angka penalti di §4 dihitung ulang: 1,5·(0,1 + log10(1,014)) ≈ 0,159 dan 1,5·(0,1 + log10(21)) ≈ 2,133.
 ## 2026-12-20 — Brief v3.1 · Orang 1 · Review `cfbo ref-optimum` (PR #8) dan jawaban atas PR #7/#8
 
 **Review PR #8 — tanpa temuan.** `cfbo ref-optimum` memanggil `find_optimum`/`verify_optimum`/`optimum_record` apa adanya. Saya menjalankan `python -m cfbo.cli ref-optimum --out <scratch>` pada `main` @ dc4baba dan membandingkan JSON-nya dengan `results/reference_optimum.json` (hasil M3): kedua workload **identik** di luar `wall_time_s` (EDP 3,83082e7 dan 3,28354e9; verifikasi ok). Pada `main` yang sama: `ruff check .` bersih, `ruff format --check .` 54 berkas terformat, `pytest -q` → 371 passed.
