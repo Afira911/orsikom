@@ -439,3 +439,10 @@ def test_ref_optimum_missing_arch_is_usage_error(tmp_path: Path, capsys) -> None
     args = ["ref-optimum", "--configs-dir", str(tmp_path), "--out", str(tmp_path / "o.json")]
     assert _run(args) == 2
     assert "arch.yaml" in capsys.readouterr().err
+
+
+def test_vanilla_gp_bo_is_no_longer_reported_as_unimplemented() -> None:
+    from cfbo.runner import unimplemented_methods
+
+    assert unimplemented_methods(["random", "vanilla_gp_bo"]) == []
+    assert unimplemented_methods(ALL_METHODS) == ["llm_only", "llm_bo_nofb", "cf_llm_bo"]

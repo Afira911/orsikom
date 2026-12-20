@@ -209,3 +209,30 @@ Angka penalti di §4 dihitung ulang: 1,5·(0,1 + log10(1,014)) ≈ 0,159 dan 1,5
 **Jawaban untuk Orang 2**
 1. `AnalyticalEvaluator.version = "brief-3.0"` **sengaja tidak ikut naik**: itu versi rumus §5, dan rumus §5 tidak berubah di v3.1 maupun v3.2 (yang berubah hanya §3/§4 diagnosis dan catatan ruang, tanpa menyentuh angka model). Ia masuk `meta.json` sebagai `backend_version`, terpisah dari `brief_version`. Bila rumus atau koefisien §5/`arch.yaml` berubah, nilainya harus dinaikkan.
 2. `scripts/ref_optimum.py` dihapus (duplikat dari `cfbo ref-optimum`; tidak ada yang mengimpornya, hanya satu komentar di `tests/test_cli.py` dan catatan sejarah di PROGRESS). `scripts/profile_space.py` tetap, karena brief M3 menyebutnya dan belum ada subperintah CLI-nya.
+
+## 2026-12-19 — Brief v3.1 · Orang 2 · M6 GP-BO + vanilla — MENUNGGU REVIEW ORANG 1
+
+**Dibuat/diubah** (branch `feat/M6-gp-bo`, dari `main` @ dc4baba)
+- `src/cfbo/optimizers/gp_bo.py`: `GPBOOptimizer`, `VanillaGPBO`, dan fungsi murni `penalized_target`, `training_targets`, `expected_improvement`, `acquisition`. GP Matern ν=2,5 isotropik + WhiteKernel, `normalize_y=True`, 3 restart; pool 2.000 config belum dicoba; EI (ξ=0,01); constrained = EI × P(valid) dari RandomForest (100 pohon, `min_samples_leaf=2`, `class_weight=balanced`; satu kelas → P=1); belum ada titik valid → kandidat acak.
+- `optimizers/random_search.py`: parameter `stage` (label saja; kandidat tak berubah). `runner.py`: `vanilla_gp_bo` terdaftar di `_FACTORIES` (CLI tidak lagi menolaknya).
+- Tes: `tests/test_gp_bo.py` (baru, ditulis lebih dulu; merah = error collection) + tambahan di `test_random_search.py`, `test_runner.py`, `test_cli.py`.
+
+**Perbaikan cacat M5 yang ditemukan lewat tes resume M6**: hook `convergence_warnings` menghitung dua kali iterasi yang evaluasinya gagal (propose-nya diulang saat resume), sehingga `meta.json` hasil resume berbeda dari run tanpa henti walau `evals.csv` identik. Kini runner hanya menghitung peringatan sampai iterasi terakhir yang sudah tertulis. Tes M5 yang dulu mengunci hitungan ganda (`6 + 5`) saya ubah menjadi 5 lalu 10 (= run tanpa henti).
+
+**Verifikasi**: `ruff check .` dan `ruff format --check .` bersih; `pytest -q` → 410 passed (±19 dtk; ±16 dtk di antaranya tes M6). Uji mutasi: 16 perusakan kode M6 (offset penalti, tanda EI, kelayakan dimatikan, pool tanpa exclude, RNG tanpa iter, peringatan tak dihitung, init −1, `normalize_y`, `min_samples_leaf`, restart, ν Matern, `class_weight`, dst.) semuanya tertangkap setelah 3 tes konfigurasi ditambah. Satu mutan ekuivalen (y_best dari semua titik) memang tak dapat dibedakan: target invalid ≥ `y_worst` ≥ y_best valid.
+- Resume byte-identik untuk `vanilla_gp_bo` (diputus di tengah tahap GP): `evals.csv` dan `meta.json` identik dengan run tanpa henti.
+- Uji kewarasan (fungsi sintetis halus, 5 seed, budget 30): rata-rata best log10 EDP vanilla 3,61; constrained 4,01 (3 seed); acak 5,67; GP menang 5/5.
+- **Run nyata `analytical_v2`** (budget 60, init 10, pool 2.000; 2 workload × seed 42,123; ±14 dtk): semua `completed`, 60 config unik, init 10 lalu GP. VMR GP 0,55–0,68 vs acak 0,15–0,30. **Jarak best log10 EDP ke optimum referensi: resnet vanilla 1,056 vs acak 1,031; bert vanilla 1,330 vs acak 1,445. GP-BO belum terlihat jelas lebih baik dari acak pada 2 seed ini; ini bukan kesimpulan, hanya pengingat bahwa perbandingan sebenarnya ada di pilot.** `convergence_warnings` per run nyata 1–19 (peringatan asli scikit-learn).
+
+**Keputusan interpretasi — WAJIB DIPERIKSA REVIEWER (brief tidak eksplisit)**
+1. Tanda tangan: `GPBOOptimizer(space, seed, method_idx, *, use_feasibility, pool_size, ei_xi, penalty_lambda)`, bukan `GPBOOptimizer(use_feasibility)` saja; M8 menyusun tahap LLM lalu `GPBOOptimizer(..., method_idx=3|4, use_feasibility=True)`. `GPBOOptimizer` hanya mengurus satu langkah BO; tahap init/LLM dikomposisi di luar. `VanillaGPBO` = `n_init` acak (stage `init`) + GP-EI.
+2. Titik invalid ikut melatih GP di kedua mode (target berpenalti); yang membedakan hanya akuisisi (EI vs EI × P(valid)). Penalti memakai `y_worst` terkini, dihitung ulang tiap iterasi.
+3. Label: GP → (`bo`, `gp`); belum ada titik valid → (`bo`, `random`), `surrogate_trained=False`; init vanilla → (`init`, `random`).
+4. RNG: pool dari `iteration_rng(seed, method_idx, it)`, lalu seed GP dan seed RF dari aliran yang sama. Pool dibatasi sisa ruang; ruang habis → `RuntimeError` (tanpa fallback).
+5. `y_best` = minimum target titik valid; ξ dalam satuan log10 EDP; std=0 → bagian positif. `predicted_log_edp` = rerata GP pada ruang target berpenalti.
+6. `ConvergenceWarning` dihitung dan tidak diteruskan; peringatan lain diteruskan; filter global tidak diubah. Galat fit GP lainnya tidak ditelan (run menjadi aborted).
+7. Uji kewarasan memakai evaluator sintetis halus di `test_gp_bo.py`, **bukan `FakeEvaluator`** seperti tertulis di brief: `FakeEvaluator` berbasis hash dan tak punya struktur yang dapat dipelajari GP, sehingga uji itu tak bermakna. `tests/fakes.py` tidak diubah.
+
+**Belum selesai / terbuka**
+- Review Orang 1. Setelah M7 siap, M8 (`llm_bo_nofb`, `cf_llm_bo`) memakai `GPBOOptimizer` ini.
+- v3.2 (M2 #1/#2) sudah ter-merge (PR #10) dan `BRIEF_VERSION` sudah 3.2; M6 tidak terpengaruh karena pool GP memakai `DesignSpace.candidates` (strict). Parser LLM dengan `options_ok` baru relevan di M7.
