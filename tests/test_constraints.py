@@ -229,9 +229,7 @@ def test_area_boundary_equal_to_budget_is_valid(resnet: Workload, arch: ArchSpec
     a_cfg = ConstraintChecker(resnet, arch).area_mm2(c)
 
     def with_budget(limit: float) -> ArchSpec:
-        return arch.model_copy(
-            update={"area": arch.area.model_copy(update={"a_max_mm2": limit})}
-        )
+        return arch.model_copy(update={"area": arch.area.model_copy(update={"a_max_mm2": limit})})
 
     assert ConstraintChecker(resnet, with_budget(a_cfg)).check(c) == []  # A == A_max -> valid
     ds = ConstraintChecker(resnet, with_budget(a_cfg * 0.999)).check(c)

@@ -135,10 +135,25 @@ class DesignSpace:
         return out
 
     # ---------------------------------------------------------------- domain
+    def options_ok(self, cfg: DesignConfig) -> bool:
+        """Opsi kategorikal sah: loop_order, (px,py), b_l1, b_l2 terdaftar di arsitektur.
+
+        Tidak memeriksa pembagian tile (t1*t2 | D). Dipakai parser LLM untuk "di luar domain":
+        config dengan tile tak habis membagi tetap dievaluasi dan mendapat diagnosis
+        FACTOR_DIVISIBILITY_ERROR dari ConstraintChecker (keputusan M2 #1, opsi 2).
+        """
+        return (
+            cfg.loop_order in self.arch.loop_orders
+            and (cfg.px, cfg.py) in self._pe_set
+            and cfg.b_l1 in self._b_l1
+            and cfg.b_l2 in self._b_l2
+        )
+
     def contains(self, cfg: DesignConfig) -> bool:
         """Apakah cfg anggota ruang: t1*t2 | D tiap dimensi, dan opsi arsitektur terdaftar.
 
         Ini keanggotaan domain, BUKAN validitas kendala (itu tugas ConstraintChecker).
+        Dipakai untuk sample/pool GP; untuk usulan LLM gunakan `options_ok`.
         """
         w = self.workload
         factors_ok = (
@@ -146,13 +161,7 @@ class DesignSpace:
             and w.N % (cfg.tn1 * cfg.tn2) == 0
             and w.K % (cfg.tk1 * cfg.tk2) == 0
         )
-        return (
-            factors_ok
-            and cfg.loop_order in self.arch.loop_orders
-            and (cfg.px, cfg.py) in self._pe_set
-            and cfg.b_l1 in self._b_l1
-            and cfg.b_l2 in self._b_l2
-        )
+        return factors_ok and self.options_ok(cfg)
 
     # ---------------------------------------------------------------- encoder
     def encode(self, cfgs: Sequence[DesignConfig]) -> np.ndarray:
