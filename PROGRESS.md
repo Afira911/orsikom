@@ -89,3 +89,37 @@ _Pembaruan: M1 sudah merged ke `main` (PR #1, merge commit 0be97bd)._
 
 **Risiko**
 - Keputusan #1 memengaruhi desain eksperimen (diagnosis faktor tak terlihat oleh LLM); sebaiknya diputuskan sebelum pilot.
+
+## 2026-12-19 — Brief v3.0 · Orang 2 · M5 Store + runner + random + CLI — MENUNGGU REVIEW ORANG 1
+
+**Diubah/dibuat** (branch `feat/M5-store-runner`, dari `main` @ 7839ef2)
+- `src/cfbo/store.py`: `EVAL_COLUMNS`/`LLM_LOG_KEYS`/`META_KEYS`, `RunStore` (evals.csv ditulis per baris dengan flush+fsync; meta.json atomik via tmp+fsync+rename; llm_log.jsonl), `format_eval_row`/`parse_eval_row`, validator `validate_eval_row`/`validate_evals_rows`/`validate_meta`/`validate_llm_log_entry` (untuk dipakai juga oleh `aggregate --strict`, M9)
+- `src/cfbo/optimizers/base.py` (`METHOD_IDS`, `iteration_rng`), `optimizers/random_search.py` (`RandomSearch`)
+- `src/cfbo/runner.py`: `RunSpec` (+`spec_hash`), `run_one`, `build_optimizer`, `ExperimentConfig` (pydantic, kunci tak dikenal ditolak), `load_experiment/load_arch/load_workload`, `specs_for`, `collect_git_info`
+- `src/cfbo/cli.py`: `cfbo sanity|pilot|full --config [--resume] [--results-dir] [--configs-dir]`; `aggregate|analyze|ref-optimum` gagal keras (exit 2) sampai M3/M9
+- `configs/experiments/{sanity,pilot,full}.yaml` (angka §7)
+- Tes (ditulis lebih dulu; merah = 4 error collection): `tests/test_store.py`, `test_random_search.py`, `test_runner.py`, `test_cli.py`. Tidak ada tes lama yang diubah; tidak ada file milik Orang 1 yang disentuh; `contracts.py` tidak diubah.
+
+**Verifikasi**: `ruff check .` → All checks passed; `pytest -q` → 301 passed (153 lama + 148 baru). Uji mutasi manual: 8 perusakan kode (tanpa fsync, budget −1, resume tanpa cek hash, abaikan exclude, RNG tanpa iter, pengecualian ditelan, validator abaikan error_codes, pilot terima scripted) semuanya ditangkap tes. Demo: run 60 evaluasi diputus di #23 lalu `resume` → evals.csv, meta.json, llm_log.jsonl identik byte-per-byte dengan run tanpa henti; dibaca ulang dengan pandas: 60 baris, iter 1..60, 0 duplikat.
+
+**Keputusan interpretasi — WAJIB DIPERIKSA REVIEWER (brief tidak eksplisit)**
+1. `method_idx` = urutan tabel §6: random 0, vanilla_gp_bo 1, llm_only 2, llm_bo_nofb 3, cf_llm_bo 4. `Optimizer.propose(state, it)` tak menerima RNG, jadi tiap optimizer menurunkan `default_rng(SeedSequence([seed, method_idx, it]))` sendiri (`iteration_rng`).
+2. **meta.json menambah kunci `config_hash`** (sha256 dari `RunSpec`: exp_id, metode, workload, arsitektur, seed, budget, backend, n_llm, vanilla_n_init, llm, gp). Perlu agar "tolak resume bila hash konfigurasi di meta berbeda" dapat dilakukan; §7 tidak mencantumkannya. Commit git tidak ikut hash (dicatat di meta, tidak dicegah). "library versions" → `library_versions`; "started/finished_utc" → `started_utc`, `finished_utc`.
+3. Penulisan CSV: bool `True`/`False`; float `repr` (round-trip persis); `diagnostics_json` dan `error_codes` untuk run valid = string kosong (bukan `[]`); `llm_model/prompt_tokens/completion_tokens/llm_retries` dibaca dari `Proposal.llm_meta` dengan empat kunci bernama sama (**M7 harus mengisi kunci ini**).
+4. `wall_time_s` = durasi propose+evaluate per iterasi; `clock` dan `now` dapat disuntik. Resume byte-identik hanya bila jam konstan (tes); dengan jam asli hanya kolom `wall_time_s` yang berbeda. `eval_time_s` tidak ada di CSV, jadi state hasil resume memakai 0,0 (tidak dipakai optimizer).
+5. Ketat, tanpa perbaikan diam-diam: baris CSV terpotong → `StoreError`/`ResumeError`, bukan dibuang. meta.json ditulis sebelum header CSV agar run setengah jadi dapat di-resume; meta boleh tertinggal satu baris dari CSV (CSV dianggap benar), tetapi tidak boleh mendahuluinya.
+6. Pengecualian apa pun (termasuk `KeyboardInterrupt`) → status `aborted` + `abort_reason` lalu dilempar ulang. Duplikat dari optimizer → `ValueError` → aborted (tidak diabaikan).
+7. `convergence_warnings`: runner membaca atribut opsional `optimizer.convergence_warnings` (duck-typed, hook untuk M6) dan menjumlahkannya dengan nilai di meta saat resume. `fallback_count` dihitung dari baris `fallback_random`.
+8. `specs_for`: pengaturan yang tak relevan di-null-kan di meta (random tanpa llm/gp, dst.); `llm_only` memakai `n_llm = budget`.
+9. `llm_log.jsonl` `mode` ∈ {`EXPLORE`, `REPAIR`} (dari teks §6).
+10. CLI: flag tambahan `--results-dir` dan `--configs-dir`; berhenti di run pertama yang aborted (exit 1); pemeriksaan awal (YAML, provider scripted, metode belum ada, run sudah ada tanpa `--resume`, backend) terjadi sebelum ada berkas dibuat (exit 2). **Asumsi antarmuka milik Orang 1**: `AnalyticalEvaluator(workload, arch)` di `cfbo.evaluators.analytical` dan `TimeloopEvaluator(workload, arch)` di `cfbo.evaluators.timeloop`; sesuaikan `default_evaluator_factory` bila berbeda.
+11. YAML eksperimen memakai `backend: analytical_v2` sampai putusan gerbang M4; `exp_id`: `sanity`, `pilot-1`, `full-1`.
+
+**Belum selesai**
+- Review Orang 1 dan merge. `cfbo sanity/pilot/full` belum bisa jalan nyata: `analytical_v2` (M3) belum merged dan hanya `random` yang punya optimizer (M6–M8); metode lain gagal keras sebelum run apa pun dimulai.
+- **Keputusan `contains` ketat vs hanya-kategorikal (progress M2 #1) masih terbuka** dan harus diputuskan berdua sebelum M7; M5 tidak bergantung padanya.
+- Konfirmasi definisi angka FACTORS (M2 #2) belum saya sepakati.
+
+**Risiko**
+- `tests/test_constraints.py` (Orang 1) gagal `ruff format --check`; tidak memengaruhi CI (`ruff check`), tidak saya ubah.
+- Pustaka `google-genai` belum diuji di sini; M5 tidak memakainya.
