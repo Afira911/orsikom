@@ -194,9 +194,7 @@ def test_resnet_scale_case_hand_computed(resnet: Workload, arch: ArchSpec) -> No
     assert m.latency_cycles == pytest.approx(2064384.0)
     assert m.bound == "compute"
     # E = 80*8142848 + 8*sqrt(128/256)*14163968 + 0,15*1*10*MACs + 0,8*MACs
-    expected_e = (
-        80 * 8142848 + 8 * math.sqrt(0.5) * 14163968 + 1.5 * 115605504 + 0.8 * 115605504
-    )
+    expected_e = 80 * 8142848 + 8 * math.sqrt(0.5) * 14163968 + 1.5 * 115605504 + 0.8 * 115605504
     assert m.energy_pj == pytest.approx(expected_e, rel=1e-12)
     r = AnalyticalEvaluator(resnet, arch, clock=zero_clock).evaluate(c)
     assert r.valid

@@ -123,3 +123,57 @@ _Pembaruan: M1 sudah merged ke `main` (PR #1, merge commit 0be97bd)._
 **Risiko**
 - `tests/test_constraints.py` (Orang 1) gagal `ruff format --check`; tidak memengaruhi CI (`ruff check`), tidak saya ubah.
 - Pustaka `google-genai` belum diuji di sini; M5 tidak memakainya.
+
+## 2026-12-20 — Brief v3.0 · Orang 1 · M3 analytical_v2 + optimum referensi — MENUNGGU REVIEW ORANG 2
+
+**Diubah/dibuat** (branch `feat/M3-analytical-v2`, dari `main` @ 6e2ad28; 3 commit: M2b, M3 evaluator, M3 profil + optimum)
+- `space.py`: `DesignSpace.options_ok(cfg)` (M2b, keputusan M2 #1 opsi 2). `contains` tetap ketat dan kini memakai `options_ok`. **Parser LLM (M7, Orang 2) harus memakai `options_ok`, bukan `contains`, untuk "di luar domain".**
+- `evaluators/base.py`: `CheckedEvaluator` (alur bersama semua backend: `ConstraintChecker` lebih dulu → bila ada pelanggaran hasil invalid tanpa menyentuh backend → selain itu `_ppa`), `Ppa`, `MappingRejected` (→ diagnosis `TIMELOOP_MAPPING_REJECTED` dengan `raw_message` apa adanya). Kesalahan tak terduga backend tidak ditelan; PPA nol/negatif/NaN/inf → `ValueError`.
+- `evaluators/analytical.py`: `AnalyticalEvaluator(workload, arch, *, clock=...)` (`name="analytical_v2"`, `version="brief-3.0"`; runner membaca `version` untuk `backend_version`), `compute_metrics`, `refetch_factors`. Semua koefisien dari `ArchSpec`.
+- `evaluators/reference.py`: pencarian menyeluruh tervektorisasi + verifikasi + rekaman JSON. `analysis/profile.py`: profil ruang. `scripts/profile_space.py`, `scripts/ref_optimum.py`.
+- `results/reference_optimum.json` (dikecualikan dari `.gitignore`, sesuai M0).
+- Tes baru: `test_evaluator_base.py`, `test_analytical.py`, `test_profile.py`, `test_reference.py` (+3 tes `options_ok`). `tests/test_constraints.py` dan dua berkas tes baru dirapikan dengan `ruff format`.
+
+**Verifikasi**: `ruff check .` → All checks passed; `ruff format --check .` → 53 files already formatted; `pytest -q` → 364 passed (301 + 3 M2b + 60 M3). Tes ditulis lebih dulu (merah: error collection) lalu implementasi; semua angka hitung tangan (f_X enam loop_order, contoh E1/E3, kasus skala ResNet, pengaruh sqrt b_l1/b_l2, PE tak otomatis menurunkan latensi) lulus pada percobaan pertama.
+
+**Profil resmi** (`scripts/profile_space.py`, 40.000 sampel/workload, seed 12345; tidak ada deviasi >2 poin persen dari brief §5):
+| | ResNet | BERT | brief §5 |
+|---|---|---|---|
+| VMR | 25,11% | 15,70% | ≈25% / ≈16% |
+| batas area aktif | 19,20% | 19,20% | ≈19% |
+| loop_order mengubah EDP (di antara valid) | 99,85% | 99,98% | >99% |
+| porsi bound compute / SRAM / DRAM | 74,4 / 7,0 / 18,6% | 65,4 / 9,2 / 25,4% | – |
+| log10(EDP) valid min / median / maks | 7,64 / 10,19 / 12,99 | 9,75 / 12,29 / 14,78 | – |
+Frekuensi pelanggaran (porsi sampel; tumpang tindih): ResNet PE 16,7 · L1 56,9 · L2 23,6 · AREA 19,2%; BERT PE 16,7 · L1 65,9 · L2 48,1 · AREA 19,2%. FACTORS 0% (sampel selalu faktor-konsisten).
+
+**Optimum referensi** (pencarian menyeluruh eksak, label `exact`, tanpa pemangkasan; 8,9 s dan 12,4 s):
+| | ResNet | BERT |
+|---|---|---|
+| ukuran ruang | 906.992.640 | 1.905.314.400 |
+| valid (eksak) | 228.880.344 (VMR 25,24%) | 297.762.456 (VMR 15,63%) |
+| EDP optimum (µJ·cycle) | 3,83082e7 (log10 7,5833) | 3,28354e9 (log10 9,5163) |
+| energi / latensi | 296,908 µJ / 129.024 cycle | 2783,49 µJ / 1.179.650 cycle |
+| area | 1,8253 mm² | 3,5917 mm² |
+| titik tepat di optimum | 24 | 10 |
+Config ResNet: `{"tm1":2,"tn1":4,"tk1":1,"tm2":28,"tn2":32,"tk2":1152,"loop_order":"MNK","px":32,"py":32,"b_l1":64,"b_l2":256}`; BERT: `{"tm1":4,"tn1":3,"tk1":1,"tm2":128,"tn2":32,"tk2":768,"loop_order":"MNK","px":32,"py":32,"b_l1":64,"b_l2":1024}`.
+Verifikasi (1.000 config acak per workload): kernel vektor vs evaluator skalar galat relatif maks 0,0 (<1e-9, lolos); optimum evaluator vs vektor 0,0; tak ada config acak valid yang mengalahkan optimum (0/250 dan 0/145). Galat tepat 0 wajar: kernel vektor dan skalar memakai urutan operasi yang sama; tes pada 1.000 config lintas keenam loop_order juga lolos dengan ambang 1e-9.
+Pengamatan (bukan penyetelan): optimum memakai PE maksimum 32×32 dan tile L1 kecil (b_l1=64). Latensi ResNet 129.024 vs batas bawah MACs/1024 = 112.896; selisihnya karena utilisasi PE tak penuh (ux=min(32,tm2=28)=28).
+
+**Keputusan interpretasi — WAJIB DIPERIKSA REVIEWER (brief tidak eksplisit)**
+1. **Alur bersama di `base.py`**: `ConstraintChecker` selalu lebih dulu, sehingga satu config tidak bisa invalid karena alasan berbeda di backend berbeda (menjawab pertanyaan Orang 2 soal konsistensi backend; `TimeloopEvaluator` M4 akan memakai `CheckedEvaluator` yang sama). `area_mm2` hasil valid diambil dari checker kecuali backend menimpanya.
+2. **Latensi seri**: bila dua suku latensi sama, `bound` dipilih menurut urutan compute → SRAM → DRAM (hanya memengaruhi label profil, bukan EDP).
+3. **Evaluator skalar menolak tile yang tak membagi** hanya lewat checker (invalid FACTORS); `compute_metrics` dipanggil langsung dengan tile seperti itu melempar `ValueError`.
+4. **`eval_time_s`** diukur dengan `time.perf_counter` (dapat disuntik lewat `clock`); tidak ikut hash atau hasil deterministik lain.
+5. **Koefisien `analytical` tetap asumsi model** (brief §5); naskah wajib menyebutnya model analitik dengan asumsi, bukan Timeloop.
+6. **`ref-optimum`**: `cfbo ref-optimum` di `cli.py` masih gagal keras (exit 2). `cli.py` milik Orang 2, jadi tidak saya ubah. Fungsinya siap: `cfbo.evaluators.reference.find_optimum/verify_optimum/optimum_record`, dan skrip `scripts/ref_optimum.py` melakukan hal yang sama. **Usul**: Orang 2 menyambungkan subperintah itu ke fungsi tersebut (atau mengizinkan PR kecil dari saya).
+7. `results/reference_optimum.json` memuat `arch_sha256` supaya optimum dapat dikaitkan dengan versi `arch.yaml`; bila `arch.yaml` berubah, optimum harus dihitung ulang.
+
+**Belum selesai**
+- Review/approval Orang 2 dan merge `feat/M3-analytical-v2`.
+- Penyambungan `cfbo ref-optimum` di `cli.py` (Orang 2; lihat #6).
+- M4 (gerbang Timeloop, maks. 3 hari) belum dimulai; butuh Docker dan jaringan, yang tidak tersedia di lingkungan sesi ini.
+- M9 (analisis) belum dimulai.
+
+**Risiko**
+- Backend tetap `analytical_v2` sampai gerbang M4 diputuskan; bila Timeloop lulus, optimum referensi tetap hanya berlaku untuk `analytical_v2`.
+- `google-genai` dan CI GitHub belum teruji dari sisi saya (lihat catatan M0).
