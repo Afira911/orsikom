@@ -190,3 +190,9 @@ Pengamatan (bukan penyetelan): optimum memakai PE maksimum 32×32 dan tile L1 ke
 **Verifikasi**: `ruff check .` dan `ruff format --check .` bersih; `pytest -q` → 367 passed.
 
 **Catatan untuk v3.2**: karena tes di atas, PR yang menaikkan judul brief harus menaikkan `cfbo.BRIEF_VERSION` di PR yang sama.
+
+## 2026-12-19 — Brief v3.1 · Orang 2 · `cfbo ref-optimum` tersambung (M3 #6)
+
+- `cli.py`: subperintah `ref-optimum [--configs-dir] [--workloads ...] [--out] [--n-verify] [--seed] [--chunk-size]` memanggil `find_optimum/verify_optimum/optimum_record` (Orang 1, murni) dan hanya mengurus muat konfigurasi, cetak, dan tulis JSON. Berkas ditulis hanya bila semua workload lolos verifikasi (exit 1 bila gagal; exit 2 untuk konfigurasi/workload salah). `aggregate` dan `analyze` tetap gagal keras sampai M9.
+- Verifikasi: `ruff check .` dan `ruff format --check .` bersih; `pytest -q` → 371 passed (5 tes baru dengan stub). Dijalankan sungguhan: `cfbo ref-optimum --n-verify 200` menghasilkan JSON identik dengan `scripts/ref_optimum.py --n-verify 200` (di luar field waktu), ±16 s untuk dua workload.
+- Usul untuk Orang 1: `scripts/ref_optimum.py` kini duplikat. Jadikan pembungkus tipis (`raise SystemExit(cfbo.cli.main(["ref-optimum", *sys.argv[1:]]))`) atau hapus, supaya hanya ada satu jalur. Catatan: opsi `--arch`/`--workloads-dir` pada skrip diganti `--configs-dir`/`--workloads` pada CLI agar seragam dengan subperintah lain.

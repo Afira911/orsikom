@@ -3,22 +3,28 @@
 Subperintah:
 - `sanity`, `pilot`, `full`: jalankan grid eksperimen dari YAML (`--config`, `--resume`).
   `pilot` dan `full` menolak `llm.provider: scripted` (brief §6).
-- `aggregate`, `analyze` (M9) dan `ref-optimum` (M3) milik Orang 1; sampai diimplementasikan
-  mereka gagal keras dengan exit 2 (bukan diam-diam tidak melakukan apa-apa).
+- `ref-optimum` (M3): optimum referensi analytical_v2 lewat pencarian menyeluruh; logikanya murni
+  di `cfbo.evaluators.reference` (Orang 1), modul ini hanya memuat konfigurasi, mencetak, dan
+  menulis JSON. Berkas keluaran ditulis hanya bila semua workload lolos verifikasi.
+- `aggregate`, `analyze` (M9) milik Orang 1; sampai diimplementasikan mereka gagal keras dengan
+  exit 2 (bukan diam-diam tidak melakukan apa-apa).
 
-Kode keluar: 0 sukses · 1 ada run yang `aborted` (lanjutkan dengan `--resume`) · 2 kesalahan
-penggunaan/konfigurasi, tidak ada run yang dimulai (atau run yang ada ditolak).
+Kode keluar: 0 sukses · 1 ada run yang `aborted` (lanjutkan dengan `--resume`) atau verifikasi
+optimum gagal · 2 kesalahan penggunaan/konfigurasi, tidak ada run yang dimulai (atau run yang ada
+ditolak).
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from cfbo import BRIEF_VERSION
 from cfbo.contracts import ArchSpec, Evaluator, Workload
+from cfbo.evaluators.reference import find_optimum, optimum_record, verify_optimum
 from cfbo.runner import (
     ConfigError,
     GitInfo,
@@ -40,7 +46,8 @@ from cfbo.store import RunStore
 EvaluatorFactory = Callable[[str, Workload, ArchSpec], Evaluator]
 
 RUN_COMMANDS = ("sanity", "pilot", "full")
-OTHER_OWNERS = {"aggregate": "M9, Orang 1", "analyze": "M9, Orang 1", "ref-optimum": "M3, Orang 1"}
+OTHER_OWNERS = {"aggregate": "M9, Orang 1", "analyze": "M9, Orang 1"}
+DEFAULT_REF_WORKLOADS = ("resnet50_conv3x", "bert_ffn")
 
 
 def default_evaluator_factory(backend: str, workload: Workload, arch: ArchSpec) -> Evaluator:
@@ -77,6 +84,17 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--resume", action="store_true", help="lanjutkan run yang ada")
         p.add_argument("--results-dir", type=Path, default=Path("results"))
         p.add_argument("--configs-dir", type=Path, default=Path("configs"))
+    ref = sub.add_parser(
+        "ref-optimum", help="optimum referensi analytical_v2 (pencarian menyeluruh)"
+    )
+    ref.add_argument("--configs-dir", type=Path, default=Path("configs"))
+    ref.add_argument("--workloads", nargs="+", default=list(DEFAULT_REF_WORKLOADS))
+    ref.add_argument("--out", type=Path, default=Path("results") / "reference_optimum.json")
+    ref.add_argument(
+        "--n-verify", type=int, default=1000, help="jumlah config acak untuk verifikasi"
+    )
+    ref.add_argument("--seed", type=int, default=0, help="seed sampel verifikasi")
+    ref.add_argument("--chunk-size", type=int, default=1 << 20)
     for name, owner in OTHER_OWNERS.items():
         p = sub.add_parser(name, help=f"belum diimplementasikan ({owner})")
         p.add_argument("rest", nargs=argparse.REMAINDER)
@@ -148,10 +166,48 @@ def _run_grid(
     return 0
 
 
+def _ref_optimum(args: argparse.Namespace) -> int:
+    try:
+        arch = load_arch(args.configs_dir / "arch.yaml")
+        workloads = [load_workload(args.configs_dir, w) for w in args.workloads]
+    except ConfigError as exc:
+        return _err(str(exc))
+    records = []
+    for w in workloads:
+        sys.stdout.write(f"== {w.id}: pencarian menyeluruh ...\n")
+        sys.stdout.flush()
+        res = find_optimum(w, arch, chunk_size=args.chunk_size, progress=None)
+        rep = verify_optimum(w, arch, res, n_random=args.n_verify, seed=args.seed)
+        rec = optimum_record(res, w, arch, rep)
+        records.append(rec)
+        sys.stdout.write(
+            f"   ukuran ruang      : {res.size:,}\n"
+            f"   valid (eksak)     : {res.n_valid:,}  (VMR {res.n_valid / res.size:.4f})\n"
+            f"   EDP optimum       : {res.edp:.6g} µJ·cycle  (log10 {rec['log10_edp']:.4f})\n"
+            f"   energi / latensi  : {res.energy_uj:.6g} µJ / {res.latency_cycles:.6g} cycle\n"
+            f"   area              : {res.area_mm2:.4f} mm2\n"
+            f"   titik pada optimum: {res.n_at_optimum}\n"
+            f"   config            : {res.config.to_json()}\n"
+            f"   waktu             : {res.wall_time_s:.1f} s   label: {res.label}\n"
+            f"   verifikasi        : ok={rep.ok}  optimum_vs_vektor={rep.optimum_rel_error:.2e}  "
+            f"vektor_vs_skalar_maks={rep.vector_vs_scalar_max_rel_error:.2e}  "
+            f"acak_lebih_baik={rep.n_sampled_better_than_optimum}/{rep.n_sampled_valid}\n"
+        )
+        if not rep.ok:
+            sys.stderr.write(f"cfbo: GAGAL verifikasi optimum {w.id}; berkas tidak ditulis\n")
+            return 1
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(records, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    sys.stdout.write(f"Ditulis: {args.out}\n")
+    return 0
+
+
 def main(
     argv: Sequence[str] | None = None, *, evaluator_factory: EvaluatorFactory | None = None
 ) -> int:
     args = build_parser().parse_args(list(sys.argv[1:] if argv is None else argv))
+    if args.command == "ref-optimum":
+        return _ref_optimum(args)
     if args.command in OTHER_OWNERS:
         owner = OTHER_OWNERS[args.command]
         return _err(f"subperintah '{args.command}' belum diimplementasikan ({owner})")
