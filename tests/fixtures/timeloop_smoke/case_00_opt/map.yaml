@@ -1,0 +1,25 @@
+mapping:
+  - target: MainMemory
+    type: temporal
+    factors: M=14 N=1 K=1
+    permutation: KNM
+
+  - target: GlobalBuffer
+    type: temporal
+    factors: M=1 N=1 K=1152
+    permutation: KNM
+
+  - target: PE_row
+    type: spatial
+    factors: M=28 N=1 K=1
+    permutation: KNM
+
+  - target: PE_col
+    type: spatial
+    factors: M=1 N=32 K=1
+    permutation: KNM
+
+  - target: RegisterFile
+    type: temporal
+    factors: M=2 N=4 K=1
+    permutation: KNM

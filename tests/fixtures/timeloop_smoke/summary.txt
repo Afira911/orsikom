@@ -1,0 +1,7 @@
+case_00_opt: ok cycles=129024 util=87.5% energy=391.0160uJ wall=6.6s acc={'RegisterFile': 549025792, 'GlobalBuffer': 4118528, 'MainMemory': 1150976}
+case_mix_KMN: ok cycles=1806336 util=100.0% energy=1017.6648uJ wall=4.1s acc={'RegisterFile': 565440512, 'GlobalBuffer': 123418624, 'MainMemory': 2637824}
+case_mix_KNM: ok cycles=1806336 util=100.0% energy=1161.8272uJ wall=3.6s acc={'RegisterFile': 586084352, 'GlobalBuffer': 127823872, 'MainMemory': 4462592}
+case_mix_MKN: ok cycles=1806336 util=100.0% energy=1017.6648uJ wall=3.7s acc={'RegisterFile': 565440512, 'GlobalBuffer': 123418624, 'MainMemory': 2637824}
+case_mix_MNK: ok cycles=1806336 util=100.0% energy=883.7058uJ wall=3.5s acc={'RegisterFile': 536940544, 'GlobalBuffer': 14637056, 'MainMemory': 4745216}
+case_mix_NKM: ok cycles=1806336 util=100.0% energy=1161.8272uJ wall=3.7s acc={'RegisterFile': 586084352, 'GlobalBuffer': 127823872, 'MainMemory': 4462592}
+case_mix_NMK: ok cycles=1806336 util=100.0% energy=883.7058uJ wall=3.7s acc={'RegisterFile': 536940544, 'GlobalBuffer': 14637056, 'MainMemory': 4745216}

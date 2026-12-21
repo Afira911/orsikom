@@ -276,3 +276,36 @@ Branch `feat/M9-analisis`. M9 dikerjakan lebih dulu karena M4 (Orang 1) dan M6 (
 - Definisi 3 dan 5 memengaruhi apa yang dilaporkan di naskah; sebaiknya disepakati sebelum pilot.
 - Tidak bisa `git push` dari sesi ini; PR harus dibuka dari patch terlampir.
 >>>>>>> M9: analisis (aggregate --strict, metrik, Wilcoxon+Holm, gambar PDF)
+
+## M4 Gerbang Timeloop (Orang 1), brief v3.2, branch `feat/M4-timeloop-gate`
+
+**Yang diubah/ditambah**
+- `src/cfbo/evaluators/timeloop_spec.py`: faktor loop per level dari 11 parameter; penulis `arch.yaml`/`map.yaml`/`prob.yaml`. Keluarannya cocok persis (byte demi byte) dengan masukan 7 kasus smoke yang SUDAH dijalankan di Timeloop sungguhan.
+- `src/cfbo/evaluators/timeloop_stats.py`: parser `timeloop-model.stats.txt` (akses per level dan per tensor; `OutputStats.accesses` kosong di image ini). Total akses cocok dengan `summarize.py`.
+- `src/cfbo/evaluators/timeloop.py`: `TimeloopEvaluator(workload, arch)` (antarmuka M5), memakai `CheckedEvaluator`; runner `docker exec` dibangun dari variabel lingkungan `CFBO_TIMELOOP_*`; name `timeloop@<tag>`. Tanpa Timeloop tiruan di kode produksi.
+- `src/cfbo/evaluators/timeloop_gate.py` + `scripts/timeloop_gate.py`: pemeriksa kriteria 2-5, laporan, putusan. `scripts/timeloop_worker.py`: worker kontainer (Python 3.10, stdlib + pytimeloop).
+- `docs/timeloop_mapping.md`: tabel pemetaan, penyimpangan dari `analytical_v2`, bukti validasi.
+- Tes: `test_timeloop_spec.py`, `test_timeloop_stats.py`, `test_timeloop_evaluator.py`, `test_timeloop_gate.py` (49 tes) + `tests/fixtures/timeloop_smoke/` (masukan, `result.json`, dan stats ASLI dari 7 kasus).
+
+**Verifikasi**
+- `ruff check .` → All checks passed; `ruff format --check .` → 69 files already formatted.
+- `pytest -q` → 552 passed (sebelumnya 503).
+- Uji mutasi: 5 kerusakan disuntikkan (permutasi tak dibalik, RF ikut dikalikan 4 B, bandwidth SRAM salah, `ux=min(px,tm2)`, regex energi tak berjangkar). 4 terdeteksi; yang kelima setara secara perilaku (`re.match` sudah berjangkar).
+- Bukti dari Timeloop sungguhan (7 kasus, GEMM ResNet 784×128×1152): siklus sama persis dengan `analytical_v2` pada kasus compute-bound; byte DRAM sama persis pada ketiga kelas loop terdalam; enam `loop_order` memberi 3 vektor akses berbeda (kriteria 5 terbukti pada GEMM); urutan energi antar kelas sama (K < N < M). Lihat `docs/timeloop_mapping.md`.
+
+**Keputusan yang butuh persetujuan Orang 2** (menyentuh klaim naskah)
+1. **Satu lebar data di Timeloop (8 bit)**; presisi 1/1/4 B dikoreksi di host dengan pengali linear pada energi GlobalBuffer dan MainMemory per tensor (RegisterFile tidak dikalikan, sama dengan `analytical_v2`). Tanpa koreksi, energi output 7× terlalu kecil pada kelas loop N/M. Ini perkiraan, bukan keluaran Timeloop murni.
+2. **Latensi = max(siklus Timeloop, byte GB/128, byte DRAM/16)** dihitung di host dari akses Timeloop dengan bandwidth `arch.yaml`; arsitektur Timeloop tanpa batas bandwidth sehingga siklus murninya hanya compute. Pada 4 dari 7 kasus smoke ini menggandakan latensi. Dapat dimatikan (`bandwidth_bound=False`).
+3. Galat Timeloop per kasus (`status: error`) → `TIMELOOP_MAPPING_REJECTED` dengan pesan mentah; kegagalan infrastruktur → `TimeloopRunError` (tidak ditelan). Pesan penolakan asli belum pernah teramati.
+
+**Belum selesai**
+- Kriteria 2 (20 kandidat valid per workload), 3, 4, dan 5 pada kandidat acak belum dijalankan di Timeloop sungguhan (butuh `python scripts/timeloop_gate.py --criterion-1 yes` di host dengan kontainer hidup). Kriteria 1 dikonfirmasi manual.
+- Korelasi peringkat dengan `analytical_v2` belum dihitung (baru 3 titik berbeda; butuh data kriteria 2).
+- Putusan backend belum dibuat; `configs/experiments/*.yaml` tetap `analytical_v2`.
+- Waktu per evaluasi ~4 detik (penyebab belum diukur).
+
+**Risiko**
+- Koreksi presisi linear mengasumsikan energi per akses tetap untuk word lebih lebar; pada kelas N/M energi output ≈ 79-90% total, jadi hasilnya sensitif terhadap asumsi ini.
+- Koefisien energi Timeloop (ERT 40nm) berbeda dari koefisien asumsi `arch.yaml`: hanya peringkat yang layak dibandingkan.
+- Tidak bisa `git push` dari sesi ini; cabang dikirim sebagai patch.
+- Catatan: `PROGRESS.md` di `main` memuat sisa penanda konflik merge (`<<<<<<< HEAD`, `=======`, `>>>>>>> M9...` sekitar baris 213, 240, 278); tidak saya ubah, perlu dirapikan oleh pemilik M9.
