@@ -197,7 +197,8 @@ def _ref_optimum(args: argparse.Namespace) -> int:
             sys.stderr.write(f"cfbo: GAGAL verifikasi optimum {w.id}; berkas tidak ditulis\n")
             return 1
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(records, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    text = json.dumps(records, indent=2, ensure_ascii=False) + "\n"
+    args.out.write_text(text, encoding="utf-8", newline="\n")  # LF di semua OS
     sys.stdout.write(f"Ditulis: {args.out}\n")
     return 0
 
