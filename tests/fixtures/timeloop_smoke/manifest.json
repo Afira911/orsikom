@@ -1,0 +1,271 @@
+{
+  "workload": "resnet50_conv3x",
+  "cases": [
+    {
+      "name": "case_00_opt",
+      "config": {
+        "tm1": 2,
+        "tn1": 4,
+        "tk1": 1,
+        "tm2": 28,
+        "tn2": 32,
+        "tk2": 1152,
+        "loop_order": "MNK",
+        "px": 32,
+        "py": 32,
+        "b_l1": 64,
+        "b_l2": 256
+      },
+      "config_hash": "c546c39f6c96c313a57321c84524e702eb7a4ba9ec337be5d292f1295923c7f9",
+      "mapping": {
+        "ux": 28,
+        "uy": 32,
+        "dram": {
+          "M": 14,
+          "N": 1,
+          "K": 1
+        },
+        "l2": {
+          "M": 1,
+          "N": 1,
+          "K": 1152
+        },
+        "l1": {
+          "M": 2,
+          "N": 4,
+          "K": 1
+        },
+        "dram_counts_gt1": 1,
+        "l2_counts_gt1": 1
+      }
+    },
+    {
+      "name": "case_mix_MNK",
+      "config": {
+        "tm1": 7,
+        "tn1": 2,
+        "tk1": 2,
+        "tm2": 16,
+        "tn2": 16,
+        "tk2": 144,
+        "loop_order": "MNK",
+        "px": 8,
+        "py": 8,
+        "b_l1": 128,
+        "b_l2": 64
+      },
+      "config_hash": "74ea43af959a1fc79600b21b0c8734f6dc90dfd44c078bf5658543243075f2c8",
+      "mapping": {
+        "ux": 8,
+        "uy": 8,
+        "dram": {
+          "M": 7,
+          "N": 4,
+          "K": 4
+        },
+        "l2": {
+          "M": 2,
+          "N": 2,
+          "K": 144
+        },
+        "l1": {
+          "M": 7,
+          "N": 2,
+          "K": 2
+        },
+        "dram_counts_gt1": 3,
+        "l2_counts_gt1": 3
+      }
+    },
+    {
+      "name": "case_mix_MKN",
+      "config": {
+        "tm1": 7,
+        "tn1": 2,
+        "tk1": 2,
+        "tm2": 16,
+        "tn2": 16,
+        "tk2": 144,
+        "loop_order": "MKN",
+        "px": 8,
+        "py": 8,
+        "b_l1": 128,
+        "b_l2": 64
+      },
+      "config_hash": "36815a39fc52904ad5b8bf8fe10eb91772a22950eb901c4022404fc420c9b90b",
+      "mapping": {
+        "ux": 8,
+        "uy": 8,
+        "dram": {
+          "M": 7,
+          "N": 4,
+          "K": 4
+        },
+        "l2": {
+          "M": 2,
+          "N": 2,
+          "K": 144
+        },
+        "l1": {
+          "M": 7,
+          "N": 2,
+          "K": 2
+        },
+        "dram_counts_gt1": 3,
+        "l2_counts_gt1": 3
+      }
+    },
+    {
+      "name": "case_mix_NMK",
+      "config": {
+        "tm1": 7,
+        "tn1": 2,
+        "tk1": 2,
+        "tm2": 16,
+        "tn2": 16,
+        "tk2": 144,
+        "loop_order": "NMK",
+        "px": 8,
+        "py": 8,
+        "b_l1": 128,
+        "b_l2": 64
+      },
+      "config_hash": "514fbedc496d7fc051b2b460afe669c0168ed7e2dcb9ad71b842b29c2cd4e28e",
+      "mapping": {
+        "ux": 8,
+        "uy": 8,
+        "dram": {
+          "M": 7,
+          "N": 4,
+          "K": 4
+        },
+        "l2": {
+          "M": 2,
+          "N": 2,
+          "K": 144
+        },
+        "l1": {
+          "M": 7,
+          "N": 2,
+          "K": 2
+        },
+        "dram_counts_gt1": 3,
+        "l2_counts_gt1": 3
+      }
+    },
+    {
+      "name": "case_mix_NKM",
+      "config": {
+        "tm1": 7,
+        "tn1": 2,
+        "tk1": 2,
+        "tm2": 16,
+        "tn2": 16,
+        "tk2": 144,
+        "loop_order": "NKM",
+        "px": 8,
+        "py": 8,
+        "b_l1": 128,
+        "b_l2": 64
+      },
+      "config_hash": "2178c062fa232f84b00175252f299e4704343818de05dea12d74d153f497898d",
+      "mapping": {
+        "ux": 8,
+        "uy": 8,
+        "dram": {
+          "M": 7,
+          "N": 4,
+          "K": 4
+        },
+        "l2": {
+          "M": 2,
+          "N": 2,
+          "K": 144
+        },
+        "l1": {
+          "M": 7,
+          "N": 2,
+          "K": 2
+        },
+        "dram_counts_gt1": 3,
+        "l2_counts_gt1": 3
+      }
+    },
+    {
+      "name": "case_mix_KMN",
+      "config": {
+        "tm1": 7,
+        "tn1": 2,
+        "tk1": 2,
+        "tm2": 16,
+        "tn2": 16,
+        "tk2": 144,
+        "loop_order": "KMN",
+        "px": 8,
+        "py": 8,
+        "b_l1": 128,
+        "b_l2": 64
+      },
+      "config_hash": "1d92010bb1f4930a4dd5ecd5e62df7d0f967ee5b1bdfbd2078baf31dbfe01a99",
+      "mapping": {
+        "ux": 8,
+        "uy": 8,
+        "dram": {
+          "M": 7,
+          "N": 4,
+          "K": 4
+        },
+        "l2": {
+          "M": 2,
+          "N": 2,
+          "K": 144
+        },
+        "l1": {
+          "M": 7,
+          "N": 2,
+          "K": 2
+        },
+        "dram_counts_gt1": 3,
+        "l2_counts_gt1": 3
+      }
+    },
+    {
+      "name": "case_mix_KNM",
+      "config": {
+        "tm1": 7,
+        "tn1": 2,
+        "tk1": 2,
+        "tm2": 16,
+        "tn2": 16,
+        "tk2": 144,
+        "loop_order": "KNM",
+        "px": 8,
+        "py": 8,
+        "b_l1": 128,
+        "b_l2": 64
+      },
+      "config_hash": "1b86742f0906bc984dc5476714a38cfe1914e5abac05f37349ad3a5da08bc481",
+      "mapping": {
+        "ux": 8,
+        "uy": 8,
+        "dram": {
+          "M": 7,
+          "N": 4,
+          "K": 4
+        },
+        "l2": {
+          "M": 2,
+          "N": 2,
+          "K": 144
+        },
+        "l1": {
+          "M": 7,
+          "N": 2,
+          "K": 2
+        },
+        "dram_counts_gt1": 3,
+        "l2_counts_gt1": 3
+      }
+    }
+  ]
+}

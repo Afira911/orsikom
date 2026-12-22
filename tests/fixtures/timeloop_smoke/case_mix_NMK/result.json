@@ -1,0 +1,25 @@
+{
+  "status": "ok",
+  "cycles": 1806336,
+  "utilization_pct": 100.0,
+  "computes": 115605504,
+  "cycle_seconds": 1e-09,
+  "energy_j": {
+    "MACC": 9.768665088e-05,
+    "RegisterFile": 0.00044798404460544,
+    "GlobalBuffer": 3.434177101824e-05,
+    "MainMemory": 0.00030369334689791996,
+    "inter_PE_row_spatial": 0.0,
+    "inter_PE_col_spatial": 0.0
+  },
+  "area_m2": {
+    "MainMemory": 0.0,
+    "GlobalBuffer": 1.76643e-07,
+    "inter_PE_row_spatial": 1e-12,
+    "inter_PE_col_spatial": 8e-12,
+    "RegisterFile": 1.2582272e-07,
+    "MACC": 2.9848e-08
+  },
+  "wall_s": 3.7089240310015157,
+  "stats_file": "out/timeloop-model.stats.txt"
+}

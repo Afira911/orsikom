@@ -1,0 +1,24 @@
+problem:
+  version: 0.4
+  shape:
+    name: GEMM
+    dimensions: [ M, N, K ]
+    data_spaces:
+    - name: Weights
+      projection:
+      - [ [K] ]
+      - [ [N] ]
+    - name: Inputs
+      projection:
+      - [ [M] ]
+      - [ [K] ]
+    - name: Outputs
+      projection:
+      - [ [M] ]
+      - [ [N] ]
+      read_write: True
+
+  instance:
+    M: 784
+    N: 128
+    K: 1152
