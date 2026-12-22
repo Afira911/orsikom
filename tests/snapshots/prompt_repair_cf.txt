@@ -1,0 +1,72 @@
+You are helping to design a systolic-array accelerator for a GEMM workload. The goal is to find the configuration with the lowest energy-delay product (EDP = energy x latency).
+
+## Workload and design space
+Workload GEMM resnet50_conv3x: M=784, N=128, K=1152.
+Design parameters (11):
+- tm1, tn1, tk1: L1 tile sizes along M, N, K (positive integers).
+- tm2, tn2, tk2: number of L1 tiles per L2 tile along M, N, K (positive integers).
+  L2 tile extents are TM=tm1*tm2, TN=tn1*tn2, TK=tk1*tk2; each must divide its dimension:
+  TM must divide M=784; divisors of M: [1, 2, 4, 7, 8, 14, 16, 28, 49, 56, 98, 112, 196, 392, 784]
+  TN must divide N=128; divisors of N: [1, 2, 4, 8, 16, 32, 64, 128]
+  TK must divide K=1152; divisors of K: [1, 2, 3, 4, 6, 8, 9, 12, 16, 18, 24, 32, 36, 48, 64, 72, 96, 128, 144, 192, 288, 384, 576, 1152]
+- loop_order: one of ['MNK', 'MKN', 'NMK', 'NKM', 'KMN', 'KNM'] (outermost to innermost; applies at the L2 and DRAM levels).
+- (px, py): PE array shape, one of [(8, 8), (16, 8), (16, 16), (32, 16), (32, 32), (64, 32)].
+- b_l1: L1 register file size in bytes per PE, one of [64, 128, 256, 512, 1024, 2048].
+- b_l2: L2 SRAM size in KB, one of [32, 64, 128, 256, 512, 1024].
+
+## Validity constraints
+A configuration is valid only if ALL of the following hold (TM=tm1*tm2, TN=tn1*tn2, TK=tk1*tk2, P=px*py):
+- TM divides M, TN divides N, TK divides K.
+- px*py <= 1024.
+- L1 register file: 1*tm1*tk1 + 1*tk1*tn1 + 4*tm1*tn1 <= b_l1 (bytes).
+- L2 SRAM: (1*TM*TK + 1*TK*TN + 4*TM*TN) / 1024 <= b_l2 (KB).
+- Area: A = 1.15 * [P*0.0008 + P*(b_l1/1024)*0.004 + b_l2*0.002] <= 5 mm^2.
+An invalid configuration has no EDP.
+
+## Evaluation history
+Best valid configurations so far (lowest EDP first, at most 5):
+1. {"tm1":1,"tn1":4,"tk1":3,"tm2":112,"tn2":8,"tk2":64,"loop_order":"NKM","px":16,"py":8,"b_l1":64,"b_l2":512} EDP=2.4e+06
+2. {"tm1":4,"tn1":8,"tk1":3,"tm2":2,"tn2":4,"tk2":96,"loop_order":"KMN","px":32,"py":16,"b_l1":256,"b_l2":128} EDP=3.2e+06
+3. {"tm1":14,"tn1":1,"tk1":9,"tm2":1,"tn2":8,"tk2":4,"loop_order":"KNM","px":16,"py":8,"b_l1":1024,"b_l2":256} EDP=4.4e+06
+4. {"tm1":2,"tn1":1,"tk1":1,"tm2":392,"tn2":8,"tk2":4,"loop_order":"NKM","px":16,"py":16,"b_l1":256,"b_l2":32} EDP=5e+06
+5. {"tm1":1,"tn1":1,"tk1":2,"tm2":49,"tn2":4,"tk2":12,"loop_order":"KNM","px":16,"py":16,"b_l1":2048,"b_l2":128} EDP=6.6e+06
+Most recent invalid configurations (oldest first, at most 5):
+1. {"tm1":1,"tn1":1,"tk1":36,"tm2":8,"tn2":32,"tk2":1,"loop_order":"NKM","px":32,"py":32,"b_l1":64,"b_l2":128} -> INVALID
+   DIAGNOSIS: L1_RF_OVERFLOW (level L1_RF): required 76 B, capacity 64 B, excess_ratio 0.1875, largest contributor: tensor A, breakdown: A=36, B=36, C=4
+2. {"tm1":49,"tn1":1,"tk1":9,"tm2":1,"tn2":32,"tk2":32,"loop_order":"MKN","px":64,"py":32,"b_l1":128,"b_l2":1024} -> INVALID
+   DIAGNOSIS: PE_ARRAY_EXCEEDED (level PE_ARRAY): required 2048 PE, capacity 1024 PE, excess_ratio 1.0000
+   DIAGNOSIS: L1_RF_OVERFLOW (level L1_RF): required 646 B, capacity 128 B, excess_ratio 4.0469, largest contributor: tensor A, breakdown: A=441, B=9, C=196
+   DIAGNOSIS: AREA_BUDGET_EXCEEDED (level AREA): required 5.41696 mm2, capacity 5 mm2, excess_ratio 0.0834
+3. {"tm1":4,"tn1":1,"tk1":36,"tm2":14,"tn2":1,"tk2":16,"loop_order":"NKM","px":64,"py":32,"b_l1":256,"b_l2":256} -> INVALID
+   DIAGNOSIS: PE_ARRAY_EXCEEDED (level PE_ARRAY): required 2048 PE, capacity 1024 PE, excess_ratio 1.0000
+4. {"tm1":784,"tn1":4,"tk1":48,"tm2":1,"tn2":2,"tk2":8,"loop_order":"NKM","px":32,"py":32,"b_l1":1024,"b_l2":128} -> INVALID
+   DIAGNOSIS: L1_RF_OVERFLOW (level L1_RF): required 50368 B, capacity 1024 B, excess_ratio 48.1875, largest contributor: tensor A, breakdown: A=37632, B=192, C=12544
+   DIAGNOSIS: L2_SRAM_OVERFLOW (level L2_SRAM): required 321.5 KB, capacity 128 KB, excess_ratio 1.5117, largest contributor: tensor A, breakdown: A=294, B=3, C=24.5
+   DIAGNOSIS: AREA_BUDGET_EXCEEDED (level AREA): required 5.94688 mm2, capacity 5 mm2, excess_ratio 0.1894
+5. {"tm1":3,"tn1":8,"tk1":16,"tm2":5,"tn2":4,"tk2":8,"loop_order":"MNK","px":16,"py":16,"b_l1":512,"b_l2":256} -> INVALID
+   DIAGNOSIS: FACTOR_DIVISIBILITY_ERROR (level FACTORS): required 795 elements, capacity 784 elements, excess_ratio 0.0140, message: "TM=15 does not divide M=784"
+DIAGNOSIS notes: each INVALID entry above is followed by one DIAGNOSIS line per violated constraint, giving the required and capacity values, excess_ratio = required / capacity - 1, the largest contributing tensor and a breakdown where available.
+All configurations already evaluated (do not repeat any of them):
+- {"tm1":2,"tn1":1,"tk1":1,"tm2":392,"tn2":8,"tk2":4,"loop_order":"NKM","px":16,"py":16,"b_l1":256,"b_l2":32}
+- {"tm1":7,"tn1":4,"tk1":1,"tm2":8,"tn2":16,"tk2":72,"loop_order":"KMN","px":32,"py":32,"b_l1":1024,"b_l2":1024}
+- {"tm1":4,"tn1":8,"tk1":3,"tm2":2,"tn2":4,"tk2":96,"loop_order":"KMN","px":32,"py":16,"b_l1":256,"b_l2":128}
+- {"tm1":2,"tn1":1,"tk1":64,"tm2":196,"tn2":8,"tk2":9,"loop_order":"NKM","px":8,"py":8,"b_l1":128,"b_l2":32}
+- {"tm1":1,"tn1":4,"tk1":2,"tm2":56,"tn2":1,"tk2":24,"loop_order":"MNK","px":16,"py":8,"b_l1":2048,"b_l2":256}
+- {"tm1":1,"tn1":1,"tk1":36,"tm2":8,"tn2":32,"tk2":1,"loop_order":"NKM","px":32,"py":32,"b_l1":64,"b_l2":128}
+- {"tm1":1,"tn1":4,"tk1":3,"tm2":112,"tn2":8,"tk2":64,"loop_order":"NKM","px":16,"py":8,"b_l1":64,"b_l2":512}
+- {"tm1":49,"tn1":1,"tk1":9,"tm2":1,"tn2":32,"tk2":32,"loop_order":"MKN","px":64,"py":32,"b_l1":128,"b_l2":1024}
+- {"tm1":1,"tn1":1,"tk1":2,"tm2":49,"tn2":4,"tk2":12,"loop_order":"KNM","px":16,"py":16,"b_l1":2048,"b_l2":128}
+- {"tm1":4,"tn1":1,"tk1":36,"tm2":14,"tn2":1,"tk2":16,"loop_order":"NKM","px":64,"py":32,"b_l1":256,"b_l2":256}
+- {"tm1":14,"tn1":1,"tk1":9,"tm2":1,"tn2":8,"tk2":4,"loop_order":"KNM","px":16,"py":8,"b_l1":1024,"b_l2":256}
+- {"tm1":784,"tn1":4,"tk1":48,"tm2":1,"tn2":2,"tk2":8,"loop_order":"NKM","px":32,"py":32,"b_l1":1024,"b_l2":128}
+- {"tm1":2,"tn1":1,"tk1":9,"tm2":1,"tn2":32,"tk2":1,"loop_order":"KNM","px":32,"py":16,"b_l1":256,"b_l2":64}
+- {"tm1":3,"tn1":8,"tk1":16,"tm2":5,"tn2":4,"tk2":8,"loop_order":"MNK","px":16,"py":16,"b_l1":512,"b_l2":256}
+
+## Task
+Your previous proposal (iteration 14) was INVALID:
+{"tm1":3,"tn1":8,"tk1":16,"tm2":5,"tn2":4,"tk2":8,"loop_order":"MNK","px":16,"py":16,"b_l1":512,"b_l2":256}
+DIAGNOSIS: FACTOR_DIVISIBILITY_ERROR (level FACTORS): required 795 elements, capacity 784 elements, excess_ratio 0.0140, message: "TM=15 does not divide M=784"
+Propose ONE new configuration that fixes the problem, is valid, and has a low EDP. It must be different from every already-evaluated configuration.
+
+## Answer format
+Reply with a single JSON object and nothing else (no prose, no code fences), with exactly these 11 keys: tm1, tn1, tk1, tm2, tn2, tk2, loop_order, px, py, b_l1, b_l2. Tile values, px, py, b_l1 and b_l2 must be integers; loop_order must be a string.
