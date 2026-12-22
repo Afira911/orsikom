@@ -26,6 +26,7 @@ from cfbo.runner import (
 from cfbo.space import DesignSpace
 from cfbo.store import RunStore, validate_evals_rows, validate_meta
 from tests.fakes import FakeEvaluator
+from tests.newline_helpers import assert_lf_only, windows_newlines  # noqa: F401
 
 GIT = GitInfo(commit="deadbeef", dirty=False)
 FIXED_NOW = "2026-12-19T00:00:00Z"
@@ -403,7 +404,7 @@ def test_resume_after_hard_kill_is_byte_identical(make_spec, tmp_path: Path, met
     cut = run_dir_for(tmp_path / "cut", spec)
     k = 17
     lines = _read(cut, "evals.csv").decode().splitlines(keepends=True)
-    (cut / "evals.csv").write_text("".join(lines[: k + 1]), encoding="utf-8")  # header + k baris
+    (cut / "evals.csv").write_bytes("".join(lines[: k + 1]).encode("utf-8"))  # header + k baris
     st = RunStore(cut)
     meta = st.read_meta()
     meta.update(status="running", finished_utc=None, n_evals_done=k - meta_lag)
@@ -558,3 +559,23 @@ def test_method_literal_matches_method_ids() -> None:
     from cfbo.runner import MethodName
 
     assert list(typing.get_args(MethodName)) == list(METHOD_IDS)
+
+
+@pytest.mark.usefixtures("windows_newlines")
+def test_result_files_use_lf_line_endings_even_on_windows(make_spec, tmp_path: Path) -> None:
+    """evals.csv, meta.json, llm_log.jsonl harus LF murni: hasil identik antar sistem operasi."""
+    spec = make_spec(budget=4)
+    _go(spec, tmp_path)
+    d = run_dir_for(tmp_path, spec)
+    assert_lf_only(d / "evals.csv", d / "meta.json", d / "llm_log.jsonl")
+
+
+@pytest.mark.usefixtures("windows_newlines")
+def test_meta_rewrite_and_abort_keep_lf_line_endings(make_spec, tmp_path: Path) -> None:
+    spec = make_spec(budget=6)
+    with pytest.raises(RuntimeError):
+        _go(spec, tmp_path, evaluator=FailAtCall(3))  # jalur "aborted" menulis ulang meta.json
+    d = run_dir_for(tmp_path, spec)
+    assert_lf_only(d / "meta.json", d / "evals.csv")
+    _go(spec, tmp_path, resume=True)  # jalur resume menulis ulang meta.json beberapa kali
+    assert_lf_only(d / "meta.json", d / "evals.csv")

@@ -16,6 +16,7 @@ from cfbo.contracts import ArchSpec, Evaluator, Workload
 from cfbo.runner import ConfigError, ExperimentConfig, load_arch, load_experiment, load_workload
 from cfbo.store import RunStore, validate_evals_rows
 from tests.fakes import FakeEvaluator
+from tests.newline_helpers import assert_lf_only, windows_newlines  # noqa: F401
 
 REPO = Path(__file__).resolve().parents[1]
 CONFIGS = REPO / "configs"
@@ -446,3 +447,13 @@ def test_vanilla_gp_bo_is_no_longer_reported_as_unimplemented() -> None:
 
     assert unimplemented_methods(["random", "vanilla_gp_bo"]) == []
     assert unimplemented_methods(ALL_METHODS) == ["llm_only", "llm_bo_nofb", "cf_llm_bo"]
+
+
+@pytest.mark.usefixtures("windows_newlines")
+def test_ref_optimum_json_uses_lf_line_endings_even_on_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ref_cfg: Any
+) -> None:
+    _RefStub(monkeypatch, ref_cfg)
+    out = tmp_path / "reference_optimum.json"
+    assert _run(_ref_args(out)) == 0
+    assert_lf_only(out)

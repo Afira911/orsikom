@@ -489,7 +489,7 @@ class RunStore:
         validate_meta(meta)
         ordered = {k: meta[k] for k in META_KEYS}
         tmp = self.meta_path.with_name(self.meta_path.name + ".tmp")
-        with tmp.open("w", encoding="utf-8") as f:
+        with tmp.open("w", encoding="utf-8", newline="\n") as f:  # LF di semua OS
             f.write(json.dumps(ordered, indent=2, ensure_ascii=False) + "\n")
             f.flush()
             os.fsync(f.fileno())
