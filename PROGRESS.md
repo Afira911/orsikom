@@ -210,7 +210,6 @@ Angka penalti di §4 dihitung ulang: 1,5·(0,1 + log10(1,014)) ≈ 0,159 dan 1,5
 1. `AnalyticalEvaluator.version = "brief-3.0"` **sengaja tidak ikut naik**: itu versi rumus §5, dan rumus §5 tidak berubah di v3.1 maupun v3.2 (yang berubah hanya §3/§4 diagnosis dan catatan ruang, tanpa menyentuh angka model). Ia masuk `meta.json` sebagai `backend_version`, terpisah dari `brief_version`. Bila rumus atau koefisien §5/`arch.yaml` berubah, nilainya harus dinaikkan.
 2. `scripts/ref_optimum.py` dihapus (duplikat dari `cfbo ref-optimum`; tidak ada yang mengimpornya, hanya satu komentar di `tests/test_cli.py` dan catatan sejarah di PROGRESS). `scripts/profile_space.py` tetap, karena brief M3 menyebutnya dan belum ada subperintah CLI-nya.
 
-<<<<<<< HEAD
 ## 2026-12-19 — Brief v3.1 · Orang 2 · M6 GP-BO + vanilla — MENUNGGU REVIEW ORANG 1
 
 **Dibuat/diubah** (branch `feat/M6-gp-bo`, dari `main` @ dc4baba)
@@ -237,7 +236,7 @@ Angka penalti di §4 dihitung ulang: 1,5·(0,1 + log10(1,014)) ≈ 0,159 dan 1,5
 **Belum selesai / terbuka**
 - Review Orang 1. Setelah M7 siap, M8 (`llm_bo_nofb`, `cf_llm_bo`) memakai `GPBOOptimizer` ini.
 - v3.2 (M2 #1/#2) sudah ter-merge (PR #10) dan `BRIEF_VERSION` sudah 3.2; M6 tidak terpengaruh karena pool GP memakai `DesignSpace.candidates` (strict). Parser LLM dengan `options_ok` baru relevan di M7.
-=======
+
 ## 2026-12-20 — Brief v3.2 · Orang 1 · M9 Analisis — MENUNGGU REVIEW ORANG 2
 
 Branch `feat/M9-analisis`. M9 dikerjakan lebih dulu karena M4 (Orang 1) dan M6 (Orang 2) sedang berjalan dan M9 tidak bergantung pada keduanya.
@@ -275,7 +274,6 @@ Branch `feat/M9-analisis`. M9 dikerjakan lebih dulu karena M4 (Orang 1) dan M6 (
 **Risiko**
 - Definisi 3 dan 5 memengaruhi apa yang dilaporkan di naskah; sebaiknya disepakati sebelum pilot.
 - Tidak bisa `git push` dari sesi ini; PR harus dibuka dari patch terlampir.
->>>>>>> M9: analisis (aggregate --strict, metrik, Wilcoxon+Holm, gambar PDF)
 
 ## M4 Gerbang Timeloop (Orang 1), brief v3.2, branch `feat/M4-timeloop-gate`
 
@@ -309,3 +307,36 @@ Branch `feat/M9-analisis`. M9 dikerjakan lebih dulu karena M4 (Orang 1) dan M6 (
 - Koefisien energi Timeloop (ERT 40nm) berbeda dari koefisien asumsi `arch.yaml`: hanya peringkat yang layak dibandingkan.
 - Tidak bisa `git push` dari sesi ini; cabang dikirim sebagai patch.
 - Catatan: `PROGRESS.md` di `main` memuat sisa penanda konflik merge (`<<<<<<< HEAD`, `=======`, `>>>>>>> M9...` sekitar baris 213, 240, 278); tidak saya ubah, perlu dirapikan oleh pemilik M9.
+
+## 2026-12-21 — Brief v3.2 · Orang 2 · M7 LLM client, prompt, parser, agen — MENUNGGU REVIEW ORANG 1
+
+**Dibuat** (branch `feat/M7-llm-agent`, dari `main` setelah M6/M9 ter-merge)
+- `src/cfbo/llm/client.py`: `ScriptedClient` (`is_scripted=True`; item pengecualian dilempar), `ResponseCache`/`CachingClient` (kunci sha256 atas JSON `[prompt, model, temperature]`), `GeminiClient` (membungkus `google-genai`, satu panggilan per `complete`, tanpa retry sendiri), `LLMAPIError(retryable, status)`, `LLMConfigError`.
+- `src/cfbo/llm/prompts.py`: `build_prompt` (EXPLORE/REPAIR × nofb/cf), `render_diagnosis`. `src/cfbo/llm/parse.py`: `parse_response` (ok / json_error / out_of_domain / duplicate). `src/cfbo/llm/agent.py`: `LLMProposer`. `src/cfbo/llm/smoke.py` + `scripts/llm_smoke.py`.
+- Tes (ditulis lebih dulu; merah = 5 error collection): `test_llm_client/prompts/parse/agent/smoke.py`, `tests/llm_helpers.py`, dan 5 berkas golden di `tests/snapshots/` (prompt empat varian + satu varian retry).
+
+**Verifikasi**: `ruff check .` dan `ruff format --check .` bersih; `pytest -q` → 647 passed (±28 dtk). Uji mutasi: 18 perusakan kode M7 (jumlah retry, backoff, galat tak-dapat-diulang, log API, diagnosis dimatikan/bocor ke nofb, top-5, duplikat, parser memakai `contains`, retry bawaan SDK, penyamaran kunci, kunci cache, RNG fallback per iterasi) semuanya tertangkap, setelah satu tes ditambah untuk RNG fallback. **Tidak ada panggilan jaringan ke Gemini yang dilakukan**; `GeminiClient` diuji terhadap objek respons/galat SDK asli (tipe `google.genai`) lewat klien SDK tiruan. Panggilan nyata pertama = `scripts/llm_smoke.py` oleh Orang 2 dengan kunci sendiri.
+
+**Temuan penting**
+1. **SDK `google-genai` secara bawaan mencoba ulang hingga 5 kali diam-diam** (408/429/5xx, jeda eksponensial s.d. 60 dtk). Itu bertentangan dengan kebijakan brief ("retry 3×, lalu hentikan") dan tidak akan muncul di `llm_log.jsonl`. `GeminiClient` mematikannya (`HttpRetryOptions(attempts=1)`); retry dikelola dan dicatat agen. Dikunci tes.
+2. **Pustaka HTTP SDK bergantung versi** (`httpx` di versi lama; `httpx2` di 3.12.0, kelasnya bukan turunan `httpx`). Klien mengumpulkan kelas pengecualian transport dari pustaka yang terpasang, tidak mengimpor `httpx` langsung. Versi SDK tercatat di `library_versions` pada meta.json; `pyproject.toml` memuat `google-genai` tanpa batas versi, jadi **sebaiknya dikunci setelah smoke test berhasil** (usul, bukan perubahan).
+3. **Model awal di brief tampaknya deprecated** (lihat catatan terbuka di bawah).
+
+**Keputusan interpretasi — WAJIB DIPERIKSA REVIEWER (brief tidak eksplisit)**
+1. "Retry 3×" = 1 percobaan awal + 3 retry. Anggaran retry parse dan retry API terpisah. Kegagalan API tidak pernah jatuh ke `fallback_random`; setelah anggaran habis (atau galat tak-dapat-diulang seperti 401) `LLMAPIError` dilempar dan run menjadi aborted.
+2. Retry API ada di agen (bukan klien) agar setiap percobaan masuk `llm_log` (`parse_status=api_error`, `response_raw=null`, token null). Backoff 1, 2, 4 dtk (dapat disuntik).
+3. Fallback acak bertanda (`llm`, `fallback_random`) memakai `is_repair=False` dan `parent_iter=None` walau modenya REPAIR, supaya `repair rate` M9 tidak menghitung keberhasilan sampel acak sebagai keberhasilan LLM; fallback dilacak terpisah (`fallback_count`).
+4. `llm_meta`: token dijumlahkan atas semua percobaan yang menghasilkan respons; `completion_tokens` = token kandidat + token pikiran (thinking, ditagih sebagai keluaran); `llm_model` = model yang **benar-benar menjawab** (`model_version` dari respons), bukan yang diminta; `llm_retries` = jumlah percobaan − 1 (parse + API).
+5. Parser: pembungkus ```json ... ``` dan spasi ditoleransi; teks lain di luar objek = `json_error`. Jawaban dengan tile bukan bilangan bulat (4.0, "4", true) = `out_of_domain`. Config dengan TM∤M **diterima** (v3.2) dan akan didiagnosis FACTORS. `space.options_ok` penentu akhir; ada tes paritas atas >1000 kombinasi.
+6. Umpan balik retry identik untuk nofb dan cf dan tidak pernah memuat informasi diagnosis (dites). Prompt dalam bahasa Inggris; rumus dirender dari `ArchSpec` (satu sumber dengan checker). Semua baris diagnosis diawali `DIAGNOSIS`; membuangnya dari prompt cf menghasilkan prompt nofb persis (dites untuk 4 kombinasi).
+7. Kunci API hanya dari `GEMINI_API_KEY` dan diteruskan eksplisit ke SDK (tidak jatuh ke `GOOGLE_API_KEY` milik SDK). Tak pernah ada di `repr`, galat, log, atau cache; pesan galat SDK disamarkan dan rantai pengecualian asli disembunyikan (`from None`).
+8. `LLMProposer` mewajibkan sink llm_log (`log=` atau `bind_log`); tanpa itu `propose` gagal keras. **M8 harus memasangnya dari runner** (`RunStore.append_llm_log`). Setelah resume, `llm_log.jsonl` dapat memuat (iter, attempt) berulang untuk iterasi yang sempat gagal; dengan cache, isinya identik.
+9. Lokasi cache **belum diputuskan**: `CachingClient` menerima `ResponseCache(dir)`; usul M8: `<results>/llm_cache/` (sudah di-gitignore lewat `results/`). Yang di-cache hanya respons sukses, dengan kunci model yang *diminta*.
+10. Snapshot prompt memakai diagnosis dari `ConstraintChecker` sungguhan, jadi perubahan format diagnosis di `constraints.py` akan mematahkan snapshot (disengaja). Perbarui dengan `UPDATE_SNAPSHOTS=1` setelah ditinjau.
+11. Ukuran prompt terukur (60 iterasi, kedua workload): rata-rata ±6,7 rb karakter (nofb) dan ±8,4–8,6 rb (cf); iterasi 1 ±2,4 rb, iterasi 60 ±10,3 rb (nofb) / ±12 rb (cf).
+
+**Terbuka / perlu keputusan berdua**
+- **Model Gemini**: hasil pencarian menyebut `gemini-3.5-flash` deprecated dan permintaan dialihkan ke `gemini-3.6-flash` (halaman lain menunjukkan hal berbeda; belum diverifikasi lewat API). Memilih model = ubah brief dan `configs/experiments/*.yaml` (persetujuan Orang 1). Kode M7 tidak terikat model. Klien mencatat model yang menjawab, jadi pengalihan diam-diam akan terlihat di `llm_log`/CSV dan di peringatan smoke test.
+- M8 (belum dikerjakan): `llm_only`, `llm_bo_nofb`, `cf_llm_bo`, pemasangan sink log, klien (provider `gemini`/`scripted`, cache) ke runner/CLI.
+
+**Catatan perbaikan (M7)**: `PROGRESS.md` di `main` ternyata memuat penanda konflik yang ter-commit (`<<<<<<< HEAD` / `=======` / `>>>>>>> M9: analisis ...`, dibawa dari commit M9 dan M4) di antara catatan M6 dan M9. Tidak ada teks yang dihapus; hanya baris penanda dibuang dan urutan catatan dipertahankan.
