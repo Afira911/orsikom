@@ -340,3 +340,9 @@ Branch `feat/M9-analisis`. M9 dikerjakan lebih dulu karena M4 (Orang 1) dan M6 (
 - M8 (belum dikerjakan): `llm_only`, `llm_bo_nofb`, `cf_llm_bo`, pemasangan sink log, klien (provider `gemini`/`scripted`, cache) ke runner/CLI.
 
 **Catatan perbaikan (M7)**: `PROGRESS.md` di `main` ternyata memuat penanda konflik yang ter-commit (`<<<<<<< HEAD` / `=======` / `>>>>>>> M9: analisis ...`, dibawa dari commit M9 dan M4) di antara catatan M6 dan M9. Tidak ada teks yang dihapus; hanya baris penanda dibuang dan urutan catatan dipertahankan.
+
+## 2026-12-25 — Brief v3.3 (DRAF, MENUNGGU PERSETUJUAN ORANG 1 DAN ORANG 2)
+
+- Brief + CLAUDE.md, `BRIEF_VERSION`, dan tiga YAML eksperimen: model `gemini-4-hydrogen`, backend `timeloop`, uji utama RQ1 (repair rate, VMR tahap LLM), cache per run.
+- Belum diimplementasikan: perbaikan M4/M9, M8 (cache, thinking level). Jangan jalankan sanity/pilot sebelum itu.
+- Temuan: dengan `CachingClient`, 4 percobaan di llm_log hanya menghasilkan 2 panggilan model (prompt retry berulang terkena cache).

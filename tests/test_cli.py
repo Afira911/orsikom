@@ -164,7 +164,8 @@ def test_shipped_experiment_yaml_matches_brief(
     assert cfg.methods == ALL_METHODS
     assert cfg.workloads == workloads and cfg.seeds == seeds
     assert (cfg.budget, cfg.n_llm, cfg.vanilla_n_init) == (budget, n_llm, init)
-    assert cfg.llm.provider == "gemini" and cfg.llm.model == "gemini-3.5-flash"
+    assert cfg.llm.provider == "gemini" and cfg.llm.model == "gemini-4-hydrogen"
+    assert cfg.backend == "timeloop"
     assert cfg.llm.temperature == 0.7
     assert (cfg.gp.pool_size, cfg.gp.ei_xi, cfg.gp.penalty_lambda) == (2000, 0.01, 1.5)
     for w in workloads:

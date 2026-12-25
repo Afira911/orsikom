@@ -2,7 +2,7 @@
 # Hanya setelah gerbang pilot disetujui berdua; tag git `full-1`, working tree bersih.
 # Model LLM harus sudah dikunci dari hasil pilot.
 exp_id: full-1
-backend: analytical_v2
+backend: timeloop
 methods: [random, vanilla_gp_bo, llm_only, llm_bo_nofb, cf_llm_bo]
 workloads: [resnet50_conv3x, bert_ffn]
 seeds: [42, 123, 2026, 7, 11, 101, 202, 303, 404, 505]
@@ -11,7 +11,7 @@ n_llm: 20
 vanilla_n_init: 10
 llm:
   provider: gemini
-  model: gemini-3.5-flash
+  model: gemini-4-hydrogen
   temperature: 0.7
 gp:
   pool_size: 2000

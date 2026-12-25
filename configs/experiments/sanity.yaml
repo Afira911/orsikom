@@ -1,8 +1,8 @@
 # Sanity (BRIEF v3.0 §7): 5 metode x resnet x seed 42 x 15 evaluasi (n_llm=3, vanilla init=5).
 # Semua kunci wajib; kunci tak dikenal ditolak. Backend mengikuti putusan gerbang Timeloop (M4);
-# sampai diputuskan, analytical_v2.
+# gerbang lulus, backend = timeloop.
 exp_id: sanity
-backend: analytical_v2
+backend: timeloop
 methods: [random, vanilla_gp_bo, llm_only, llm_bo_nofb, cf_llm_bo]
 workloads: [resnet50_conv3x]
 seeds: [42]
@@ -11,7 +11,7 @@ n_llm: 3
 vanilla_n_init: 5
 llm:
   provider: gemini
-  model: gemini-3.5-flash   # model awal; cek halaman deprecation sebelum M7, kunci setelah pilot
+  model: gemini-4-hydrogen
   temperature: 0.7
 gp:
   pool_size: 2000
