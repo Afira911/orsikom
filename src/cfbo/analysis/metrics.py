@@ -5,7 +5,11 @@ evaluasi) dan mengembalikan `DataFrame` baru. Tanpa I/O kecuali `load_reference`
 
 Definisi (satu tempat, agar naskah dan kode sama):
 
-- **VMR** (valid mapping ratio) satu run = evaluasi valid / seluruh evaluasi run itu.
+- **VMR** (valid mapping ratio) satu run = evaluasi valid / seluruh evaluasi run itu (metrik
+  sekunder).
+- **VMR tahap LLM** (`vmr_llm`, uji utama RQ1) = porsi valid dari semua baris `stage=llm`,
+  termasuk `fallback_random`. NaN bila run tak punya tahap LLM. Pada `llm_only` seluruh
+  evaluasi bertahap LLM, jadi jendelanya tidak sama dengan cf/nofb (20 evaluasi).
 - **best valid EDP** = EDP valid terkecil dalam run; kosong (NaN) bila run tak punya titik valid.
   Run tanpa titik valid tidak diberi nilai pengganti; ia dihitung di `n_runs` tetapi tidak di
   `n_runs_with_valid`.
@@ -91,7 +95,8 @@ def load_reference(path: Path | str) -> dict[str, Reference]:
 
 # -------------------------------------------------------------------------- per run
 RUN_COLUMNS: tuple[str, ...] = (
-    "run_id", "workload", "method", "seed", "backend", "n_evals", "n_valid", "vmr", "best_edp",
+    "run_id", "workload", "method", "seed", "backend", "n_evals", "n_valid", "vmr", "vmr_llm",
+    "best_edp",
     "best_log10_edp", "first_valid_iter", "n_repair_attempts", "n_repair_valid", "repair_rate",
     "n_fallback", "prompt_tokens_total", "completion_tokens_total", "bo_improved", "gap_log10",
     "gap_rel",
@@ -154,6 +159,7 @@ def _run_row(run_id: str, g: pd.DataFrame, reference: Mapping[str, Reference] | 
         "n_evals": n,
         "n_valid": int(valid.sum()),
         "vmr": float(valid.mean()) if n else math.nan,
+        "vmr_llm": float(valid[stage == "llm"].mean()) if (stage == "llm").any() else math.nan,
         "best_edp": best,
         "best_log10_edp": math.log10(best) if not math.isnan(best) else math.nan,
         "first_valid_iter": first,
@@ -244,6 +250,7 @@ def _med(s: pd.Series) -> float:
 
 SUMMARY_COLUMNS: tuple[str, ...] = (
     "workload", "method", "n_runs", "n_runs_with_valid", "vmr_median", "vmr_q25", "vmr_q75",
+    "vmr_llm_median", "vmr_llm_q25", "vmr_llm_q75",
     "best_edp_median", "best_edp_q25", "best_edp_q75", "best_log10_edp_median",
     "first_valid_iter_median", "repair_attempts", "repair_valid", "repair_rate_pooled",
     "repair_rate_median", "fallback_total", "gap_log10_median", "bo_runs_applicable",
@@ -267,6 +274,9 @@ def summarize(runs: pd.DataFrame) -> pd.DataFrame:
                 "vmr_median": _med(g["vmr"]),
                 "vmr_q25": _q(g["vmr"], 0.25),
                 "vmr_q75": _q(g["vmr"], 0.75),
+                "vmr_llm_median": _med(g["vmr_llm"]),
+                "vmr_llm_q25": _q(g["vmr_llm"], 0.25),
+                "vmr_llm_q75": _q(g["vmr_llm"], 0.75),
                 "best_edp_median": _med(g["best_edp"]),
                 "best_edp_q25": _q(g["best_edp"], 0.25),
                 "best_edp_q75": _q(g["best_edp"], 0.75),
