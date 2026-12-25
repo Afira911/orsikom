@@ -346,3 +346,26 @@ Branch `feat/M9-analisis`. M9 dikerjakan lebih dulu karena M4 (Orang 1) dan M6 (
 - Brief + CLAUDE.md, `BRIEF_VERSION`, dan tiga YAML eksperimen: model `gemini-4-hydrogen`, backend `timeloop`, uji utama RQ1 (repair rate, VMR tahap LLM), cache per run.
 - Belum diimplementasikan: perbaikan M4/M9, M8 (cache, thinking level). Jangan jalankan sanity/pilot sebelum itu.
 - Temuan: dengan `CachingClient`, 4 percobaan di llm_log hanya menghasilkan 2 panggilan model (prompt retry berulang terkena cache).
+
+## 2026-12-25 — Brief v3.3 · Orang 2 · M8 dan sambungan CLI — MENUNGGU REVIEW ORANG 1
+
+Branch `feat/M8-llm-methods` (dari `main` @ e000225). Dikerjakan oleh AI atas permintaan pengguna sebagai Orang 2. Kotak Gerbang 0 tidak dicentang; persetujuan berdua tetap harus dicatat.
+
+**Diubah**
+- `optimizers/llm_methods.py`: `llm_only`, `llm_bo_nofb`, `cf_llm_bo`; runner memasang sink llm_log.
+- `llm/client.py`: cache di `<run>/llm_cache/`, kunci memuat iter dan attempt (`CachingClient.at`); protokol `LLMClient` di `contracts.py` tidak berubah. `ScriptedSanityClient` (baru) untuk `provider: scripted` di sanity: config acak dari hash prompt, bukan LLM.
+- `thinking_level` (LOW|MEDIUM|HIGH|XHIGH) wajib di `llm` YAML, dikirim `GeminiClient`, dicatat di meta.json.
+- `cli.py`: `aggregate`/`analyze` diteruskan ke `cfbo.analysis`; kunci API dicek sebelum ada berkas hasil.
+- Fixture tes milik Orang 1 (`synth_runs.py`, `test_analyze.py`) ditambah `thinking_level`. Tes cache lama disesuaikan dengan kunci v3.3.
+
+**Perlu persetujuan berdua**
+- Kontrak §7 berubah: kunci baru `thinking_level` di skema YAML `llm` dan di meta.json. Brief belum saya ubah.
+
+**Verifikasi**: `ruff check .` bersih; `pytest -q` → 710 passed. `cfbo sanity` (scripted, analytical_v2, 5 metode × 15 evaluasi) lalu `cfbo analyze` exit 0.
+
+**Belum selesai**
+- `scripts/llm_smoke.py` dengan kunci asli, lalu kunci versi `google-genai` (terpasang saat tes: 3.12.0).
+- Belum diuji dengan Timeloop. `aggregate --strict` masih menolak run Timeloop sampai tugas 1 Orang 1 selesai.
+
+**Risiko**
+- Resume setelah iterasi yang sempat `api_error` memanggil API lagi untuk attempt itu; jawabannya bisa berbeda dari jawaban attempt berikutnya yang sudah di-cache. Baris evals.csv yang sudah tertulis tidak terpengaruh.
