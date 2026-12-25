@@ -2,8 +2,9 @@
 
 - `ScriptedClient`: jawaban berurutan, hanya untuk tes/sanity; `is_scripted=True` (pilot/full
   menolaknya). Item berupa pengecualian akan dilempar (mensimulasikan kegagalan API).
-- `ResponseCache` + `CachingClient`: cache respons berkas, kunci = sha256 dari (prompt, model,
-  temperature). Membuat resume dan pengulangan iterasi menghasilkan jawaban yang sama.
+- `ResponseCache` + `CachingClient`: cache respons berkas, kunci = sha256 dari (iter, attempt,
+  prompt, model, temperature). Pemanggil wajib memakai `at(iter, attempt)`. Resume menghasilkan
+  jawaban yang sama, sedangkan retry selalu memanggil model lagi.
 - `GeminiClient`: pembungkus `google-genai` (`models.generate_content`). Satu panggilan per
   `complete`; TIDAK ada retry di sini: retry dikelola dan dicatat agen (`LLMProposer`). Retry
   bawaan SDK (default 5 percobaan) dimatikan dengan `attempts=1` agar tak ada percobaan tersembunyi.
@@ -25,7 +26,10 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from cfbo.contracts import LLMResponse
+import numpy as np
+
+from cfbo.contracts import LLMClient, LLMResponse
+from cfbo.space import DesignSpace
 
 KEY_ENV = "GEMINI_API_KEY"
 
@@ -93,6 +97,27 @@ class ScriptedClient:
         )
 
 
+class ScriptedSanityClient:
+    """Klien berskrip untuk `cfbo sanity` tanpa API: config acak yang ditentukan oleh prompt.
+
+    Tidak punya keadaan, sehingga resume menghasilkan jawaban yang sama. Bukan LLM; hasilnya
+    hanya menguji pipa.
+    """
+
+    is_scripted = True
+    model = "scripted"
+
+    def __init__(self, space: DesignSpace) -> None:
+        self._space = space
+
+    def complete(self, prompt: str, temperature: float) -> LLMResponse:
+        seed = int.from_bytes(hashlib.sha256(prompt.encode("utf-8")).digest()[:8], "big")
+        text = self._space.sample(np.random.default_rng(seed)).to_json()
+        return LLMResponse(
+            text=text, model=self.model, prompt_tokens=None, completion_tokens=None, latency_s=0.0
+        )
+
+
 # ----------------------------------------------------------------------------------- cache
 class ResponseCache:
     """Cache respons satu-berkas-per-kunci di `directory`."""
@@ -101,9 +126,10 @@ class ResponseCache:
         self._dir = Path(directory)
 
     @staticmethod
-    def key(prompt: str, model: str, temperature: float) -> str:
-        """sha256 atas JSON [prompt, model, temperature] (tanpa ambiguitas antar bidang)."""
-        return hashlib.sha256(json.dumps([prompt, model, temperature]).encode("utf-8")).hexdigest()
+    def key(prompt: str, model: str, temperature: float, *, iteration: int, attempt: int) -> str:
+        """sha256 atas JSON [iter, attempt, prompt, model, temperature] (brief §6)."""
+        canon = json.dumps([iteration, attempt, prompt, model, temperature])
+        return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
     def _path(self, key: str) -> Path:
         return self._dir / f"{key}.json"
@@ -143,8 +169,27 @@ class CachingClient:
     def model(self) -> str:
         return str(self._inner.model)
 
+    def at(self, iteration: int, attempt: int) -> LLMClient:
+        """Klien untuk satu percobaan: (iter, attempt) ikut menjadi kunci cache."""
+        return _CachedAttempt(self._inner, self._cache, iteration, attempt)
+
+
+class _CachedAttempt:
+    def __init__(self, inner: Any, cache: ResponseCache, iteration: int, attempt: int) -> None:
+        self._inner = inner
+        self._cache = cache
+        self._iteration = iteration
+        self._attempt = attempt
+        self.is_scripted = bool(inner.is_scripted)
+
     def complete(self, prompt: str, temperature: float) -> LLMResponse:
-        key = ResponseCache.key(prompt, self.model, temperature)
+        key = ResponseCache.key(
+            prompt,
+            str(self._inner.model),
+            temperature,
+            iteration=self._iteration,
+            attempt=self._attempt,
+        )
         hit = self._cache.get(key)
         if hit is not None:
             return hit
@@ -165,6 +210,7 @@ class GeminiClient:
         *,
         api_key: str | None = None,
         environ: Mapping[str, str] | None = None,
+        thinking_level: str = "MEDIUM",
         timeout_s: float = 60.0,
         sdk_client: Any = None,
         clock: Callable[[], float] = time.perf_counter,
@@ -177,6 +223,7 @@ class GeminiClient:
                 f"lingkungan {KEY_ENV} (jangan taruh di berkas proyek)"
             )
         self.model = model
+        self.thinking_level = thinking_level
         self._key = key
         self._timeout_ms = int(timeout_s * 1000)
         self._sdk: Any = sdk_client
@@ -207,6 +254,7 @@ class GeminiClient:
 
         config = types.GenerateContentConfig(
             temperature=temperature,
+            thinking_config=types.ThinkingConfig(thinking_level=self.thinking_level),
             http_options=types.HttpOptions(timeout=self._timeout_ms),
         )
         sdk = self._client()

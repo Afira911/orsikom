@@ -85,6 +85,7 @@ def meta_for(run_id: str, **over: Any) -> dict[str, Any]:
         "backend_version": "brief-3.0",
         "llm_model": None,
         "temperature": None,
+        "thinking_level": None,
         "pool_size": None,
         "penalty_lambda": None,
         "ei_xi": None,

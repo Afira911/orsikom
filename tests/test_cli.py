@@ -34,7 +34,12 @@ def _cfg_dict(**over: Any) -> dict[str, Any]:
         "budget": 8,
         "n_llm": 3,
         "vanilla_n_init": 5,
-        "llm": {"provider": "gemini", "model": "gemini-3.5-flash", "temperature": 0.7},
+        "llm": {
+            "provider": "gemini",
+            "model": "gemini-3.5-flash",
+            "temperature": 0.7,
+            "thinking_level": "MEDIUM",
+        },
         "gp": {"pool_size": 2000, "ei_xi": 0.01, "penalty_lambda": 1.5},
     }
     base.update(over)
@@ -110,8 +115,22 @@ def test_experiment_config_every_key_required(key: str) -> None:
         {"exp_id": "../evil"},
         {"exp_id": ""},
         {"exp_id": "a/b"},
-        {"llm": {"provider": "openai", "model": "m", "temperature": 0.7}},
-        {"llm": {"provider": "gemini", "model": "m", "temperature": -1}},
+        {
+            "llm": {
+                "provider": "openai",
+                "model": "m",
+                "temperature": 0.7,
+                "thinking_level": "MEDIUM",
+            }
+        },
+        {
+            "llm": {
+                "provider": "gemini",
+                "model": "m",
+                "temperature": -1,
+                "thinking_level": "MEDIUM",
+            }
+        },
         {"gp": {"pool_size": 0, "ei_xi": 0.01, "penalty_lambda": 1.5}},
         {"gp": {"pool_size": 2000, "ei_xi": -0.1, "penalty_lambda": 1.5}},
         {"gp": {"pool_size": 2000, "ei_xi": 0.01, "penalty_lambda": 0}},
@@ -264,11 +283,14 @@ def test_cli_resume_equals_uninterrupted_run(tmp_path: Path) -> None:
     assert strip(a) == strip(b)
 
 
-def test_cli_unimplemented_method_fails_before_creating_anything(tmp_path: Path, capsys) -> None:
+def test_cli_missing_api_key_fails_before_creating_anything(
+    tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     cfg = _write(tmp_path, _cfg_dict(methods=["random", "cf_llm_bo"]))
     results = tmp_path / "results"
     assert _run(_base_args("sanity", cfg, results)) == 2
-    assert "cf_llm_bo" in capsys.readouterr().err
+    assert "GEMINI_API_KEY" in capsys.readouterr().err
     assert not results.exists()
 
 
@@ -322,10 +344,17 @@ def test_pilot_and_full_run_with_gemini_provider(tmp_path: Path, cmd: str) -> No
 
 
 # ---------------------------------------------------------- CLI: subperintah milik peran lain
-@pytest.mark.parametrize("cmd", ["aggregate", "analyze"])
-def test_not_yet_implemented_subcommands_fail_hard(capsys, cmd: str) -> None:
-    assert _run([cmd]) == 2
-    assert "belum" in capsys.readouterr().err
+def test_aggregate_and_analyze_are_wired(tmp_path: Path, capsys) -> None:
+    cfg = _write(tmp_path, _cfg_dict(seeds=[42, 123]))
+    results = tmp_path / "results"
+    assert main(_base_args("sanity", cfg, results)) == 0  # evaluator analitik asli
+    common = ["--exp-id", "t1", "--results-dir", str(results), "--config", str(cfg)]
+    assert _run(["aggregate", *common, "--strict"]) == 0
+    assert (results / "t1" / "all_evals.csv").is_file()
+    assert _run(["analyze", *common]) == 0
+    assert (results / "t1" / "summary.csv").is_file()
+    capsys.readouterr()
+    assert _run(["aggregate", "--exp-id", "ghost", "--results-dir", str(results)]) == 2
 
 
 def test_cli_without_subcommand_is_usage_error() -> None:
@@ -443,11 +472,13 @@ def test_ref_optimum_missing_arch_is_usage_error(tmp_path: Path, capsys) -> None
     assert "arch.yaml" in capsys.readouterr().err
 
 
-def test_vanilla_gp_bo_is_no_longer_reported_as_unimplemented() -> None:
-    from cfbo.runner import unimplemented_methods
-
-    assert unimplemented_methods(["random", "vanilla_gp_bo"]) == []
-    assert unimplemented_methods(ALL_METHODS) == ["llm_only", "llm_bo_nofb", "cf_llm_bo"]
+def test_cli_sanity_scripted_runs_all_five_methods(tmp_path: Path) -> None:
+    data = _cfg_dict(methods=ALL_METHODS, budget=6, n_llm=3, vanilla_n_init=3)
+    data["llm"]["provider"] = "scripted"
+    cfg = _write(tmp_path, data)
+    results = tmp_path / "results"
+    assert _run(_base_args("sanity", cfg, results)) == 0
+    assert len(list(results.glob("t1/*/*/seed_42/meta.json"))) == 5
 
 
 @pytest.mark.usefixtures("windows_newlines")

@@ -54,7 +54,8 @@ LLM_LOG_KEYS: tuple[str, ...] = (
 META_KEYS: tuple[str, ...] = (
     "brief_version", "config_hash", "git_commit", "git_dirty", "exp_id", "run_id", "method",
     "workload", "seed", "budget", "n_llm", "backend", "backend_version", "llm_model",
-    "temperature", "pool_size", "penalty_lambda", "ei_xi", "library_versions", "started_utc",
+    "temperature", "thinking_level", "pool_size", "penalty_lambda", "ei_xi", "library_versions",
+    "started_utc",
     "finished_utc", "status", "abort_reason", "fallback_count", "convergence_warnings",
     "n_evals_done",
 )  # fmt: skip
@@ -372,6 +373,8 @@ def validate_meta(meta: Mapping[str, Any]) -> None:
         raise _fail("meta.started_utc harus string")
     if meta["git_dirty"] is not None and not isinstance(meta["git_dirty"], bool):
         raise _fail("meta.git_dirty harus bool atau null")
+    if meta["thinking_level"] is not None and not isinstance(meta["thinking_level"], str):
+        raise _fail("meta.thinking_level harus string atau null")
     if meta["status"] == "aborted":
         if not isinstance(meta["abort_reason"], str) or not meta["abort_reason"]:
             raise _fail("status aborted memerlukan abort_reason")

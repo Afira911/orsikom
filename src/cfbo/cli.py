@@ -6,8 +6,8 @@ Subperintah:
 - `ref-optimum` (M3): optimum referensi analytical_v2 lewat pencarian menyeluruh; logikanya murni
   di `cfbo.evaluators.reference` (Orang 1), modul ini hanya memuat konfigurasi, mencetak, dan
   menulis JSON. Berkas keluaran ditulis hanya bila semua workload lolos verifikasi.
-- `aggregate`, `analyze` (M9) milik Orang 1; sampai diimplementasikan mereka gagal keras dengan
-  exit 2 (bukan diam-diam tidak melakukan apa-apa).
+- `aggregate`, `analyze` (M9, milik Orang 1): argumen diteruskan apa adanya ke
+  `cfbo.analysis.__main__`.
 
 Kode keluar: 0 sukses · 1 ada run yang `aborted` (lanjutkan dengan `--resume`) atau verifikasi
 optimum gagal · 2 kesalahan penggunaan/konfigurasi, tidak ada run yang dimulai (atau run yang ada
@@ -23,8 +23,17 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from cfbo import BRIEF_VERSION
-from cfbo.contracts import ArchSpec, Evaluator, Workload
+from cfbo.analysis.__main__ import main as analysis_main
+from cfbo.contracts import ArchSpec, Evaluator, LLMClient, Workload
 from cfbo.evaluators.reference import find_optimum, optimum_record, verify_optimum
+from cfbo.llm.client import (
+    CachingClient,
+    GeminiClient,
+    LLMConfigError,
+    ResponseCache,
+    ScriptedSanityClient,
+)
+from cfbo.optimizers.llm_methods import USES_DIAGNOSIS
 from cfbo.runner import (
     ConfigError,
     GitInfo,
@@ -38,7 +47,6 @@ from cfbo.runner import (
     run_dir_for,
     run_one,
     specs_for,
-    unimplemented_methods,
 )
 from cfbo.space import DesignSpace
 from cfbo.store import RunStore
@@ -46,7 +54,7 @@ from cfbo.store import RunStore
 EvaluatorFactory = Callable[[str, Workload, ArchSpec], Evaluator]
 
 RUN_COMMANDS = ("sanity", "pilot", "full")
-OTHER_OWNERS = {"aggregate": "M9, Orang 1", "analyze": "M9, Orang 1"}
+ANALYSIS_COMMANDS = ("aggregate", "analyze")
 DEFAULT_REF_WORKLOADS = ("resnet50_conv3x", "bert_ffn")
 
 
@@ -72,6 +80,16 @@ def default_evaluator_factory(backend: str, workload: Workload, arch: ArchSpec) 
     raise RuntimeError(f"backend tidak dikenal: {backend!r}")
 
 
+def build_llm_client(spec: RunSpec, space: DesignSpace, run_dir: Path) -> LLMClient | None:
+    """Klien LLM satu run (None untuk metode tanpa LLM); cache respons di `<run>/llm_cache/`."""
+    if spec.method not in USES_DIAGNOSIS or spec.llm is None:
+        return None
+    if spec.llm.provider == "scripted":
+        return ScriptedSanityClient(space)
+    gemini = GeminiClient(spec.llm.model, thinking_level=spec.llm.thinking_level)
+    return CachingClient(gemini, ResponseCache(run_dir / "llm_cache"))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="cfbo",
@@ -95,9 +113,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ref.add_argument("--seed", type=int, default=0, help="seed sampel verifikasi")
     ref.add_argument("--chunk-size", type=int, default=1 << 20)
-    for name, owner in OTHER_OWNERS.items():
-        p = sub.add_parser(name, help=f"belum diimplementasikan ({owner})")
-        p.add_argument("rest", nargs=argparse.REMAINDER)
+    for name in ANALYSIS_COMMANDS:  # hanya untuk --help; opsinya diurai cfbo.analysis
+        sub.add_parser(name, help=f"analisis hasil ({name})", add_help=False)
     return parser
 
 
@@ -114,9 +131,11 @@ def _run_experiment(args: argparse.Namespace, factory: EvaluatorFactory) -> int:
         return _err(str(exc))
     if args.command in ("pilot", "full") and exp.llm.provider == "scripted":
         return _err(f"provider 'scripted' ditolak di {args.command} (brief §6); pakai 'gemini'")
-    missing = unimplemented_methods(exp.methods)
-    if missing:
-        return _err(f"metode belum diimplementasikan: {', '.join(missing)}")
+    if exp.llm.provider == "gemini" and any(m in USES_DIAGNOSIS for m in exp.methods):
+        try:
+            GeminiClient(exp.llm.model)  # gagal sebelum ada berkas bila kunci belum diatur
+        except LLMConfigError as exc:
+            return _err(str(exc))
     try:
         arch = load_arch(args.configs_dir / "arch.yaml")
         workloads = {w: load_workload(args.configs_dir, w) for w in exp.workloads}
@@ -147,7 +166,11 @@ def _run_grid(
         try:
             outcome = run_one(
                 spec,
-                optimizer=build_optimizer(spec, space),
+                optimizer=build_optimizer(
+                    spec,
+                    space,
+                    build_llm_client(spec, space, run_dir_for(args.results_dir, spec)),
+                ),
                 evaluator=evaluators[spec.workload.id],
                 results_dir=args.results_dir,
                 resume=args.resume,
@@ -206,12 +229,12 @@ def _ref_optimum(args: argparse.Namespace) -> int:
 def main(
     argv: Sequence[str] | None = None, *, evaluator_factory: EvaluatorFactory | None = None
 ) -> int:
-    args = build_parser().parse_args(list(sys.argv[1:] if argv is None else argv))
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in ANALYSIS_COMMANDS:
+        return analysis_main(argv)
+    args = build_parser().parse_args(argv)
     if args.command == "ref-optimum":
         return _ref_optimum(args)
-    if args.command in OTHER_OWNERS:
-        owner = OTHER_OWNERS[args.command]
-        return _err(f"subperintah '{args.command}' belum diimplementasikan ({owner})")
     factory = evaluator_factory if evaluator_factory is not None else default_evaluator_factory
     return _run_experiment(args, factory)
 

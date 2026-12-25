@@ -135,12 +135,9 @@ def test_spec_hash_stable_and_sensitive(make_spec, bert: Workload, arch: Any) ->
     assert len(hashes) == len(others) + 1
 
 
-def test_build_optimizer_random_and_unimplemented(make_spec, resnet: Workload, arch: Any) -> None:
+def test_build_optimizer_random(make_spec, resnet: Workload, arch: Any) -> None:
     space = DesignSpace(resnet, arch)
     assert isinstance(build_optimizer(make_spec(), space), RandomSearch)
-    for method in ("llm_only", "llm_bo_nofb", "cf_llm_bo"):
-        with pytest.raises(NotImplementedError, match=method):
-            build_optimizer(make_spec(method=method), space)
 
 
 # ------------------------------------------------------------------------ run normal
@@ -196,7 +193,7 @@ def test_meta_records_llm_and_gp_settings_when_given(make_spec, tmp_path: Path) 
     spec = make_spec(
         budget=4,
         n_llm=2,
-        llm=LlmSettings(provider="scripted", model="m", temperature=0.7),
+        llm=LlmSettings(provider="scripted", model="m", temperature=0.7, thinking_level="MEDIUM"),
         gp=GpSettings(pool_size=2000, ei_xi=0.01, penalty_lambda=1.5),
     )
     _go(spec, tmp_path)

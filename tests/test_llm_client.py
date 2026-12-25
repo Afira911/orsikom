@@ -64,26 +64,30 @@ def test_scripted_can_raise_scripted_errors() -> None:
 
 
 # ------------------------------------------------------------------------------- cache
-def test_cache_key_is_sha256_over_prompt_model_temperature() -> None:
-    k = ResponseCache.key("hello", "m1", 0.7)
-    assert k == ResponseCache.key("hello", "m1", 0.7)
+def test_cache_key_is_sha256_over_iter_attempt_prompt_model_temperature() -> None:
+    k = ResponseCache.key("hello", "m1", 0.7, iteration=1, attempt=1)
+    assert k == ResponseCache.key("hello", "m1", 0.7, iteration=1, attempt=1)
     assert len(k) == 64 and int(k, 16) >= 0
     others = {
-        ResponseCache.key("hello!", "m1", 0.7),
-        ResponseCache.key("hello", "m2", 0.7),
-        ResponseCache.key("hello", "m1", 0.8),
+        ResponseCache.key("hello!", "m1", 0.7, iteration=1, attempt=1),
+        ResponseCache.key("hello", "m2", 0.7, iteration=1, attempt=1),
+        ResponseCache.key("hello", "m1", 0.8, iteration=1, attempt=1),
+        ResponseCache.key("hello", "m1", 0.7, iteration=2, attempt=1),
+        ResponseCache.key("hello", "m1", 0.7, iteration=1, attempt=2),
     }
-    assert k not in others and len(others) == 3
+    assert k not in others and len(others) == 5
     # tidak ambigu antar bidang (penyambungan naif "ab"+"c" vs "a"+"bc")
-    assert ResponseCache.key("ab", "c", 0.7) != ResponseCache.key("a", "bc", 0.7)
-    expected = hashlib.sha256(json.dumps(["hello", "m1", 0.7]).encode("utf-8")).hexdigest()
+    assert ResponseCache.key("ab", "c", 0.7, iteration=1, attempt=1) != ResponseCache.key(
+        "a", "bc", 0.7, iteration=1, attempt=1
+    )
+    expected = hashlib.sha256(json.dumps([1, 1, "hello", "m1", 0.7]).encode("utf-8")).hexdigest()
     assert k == expected
 
 
 def test_cache_roundtrip_and_miss(tmp_path: Path) -> None:
     cache = ResponseCache(tmp_path / "cache")
     resp = LLMResponse(text="x", model="m", prompt_tokens=3, completion_tokens=4, latency_s=0.5)
-    key = ResponseCache.key("p", "m", 0.7)
+    key = ResponseCache.key("p", "m", 0.7, iteration=1, attempt=1)
     assert cache.get(key) is None
     cache.put(key, resp)
     assert cache.get(key) == resp
@@ -92,7 +96,7 @@ def test_cache_roundtrip_and_miss(tmp_path: Path) -> None:
 
 def test_cache_rejects_corrupt_entry_instead_of_ignoring_it(tmp_path: Path) -> None:
     cache = ResponseCache(tmp_path)
-    key = ResponseCache.key("p", "m", 0.7)
+    key = ResponseCache.key("p", "m", 0.7, iteration=1, attempt=1)
     (tmp_path / f"{key}.json").write_text("{not json", encoding="utf-8")
     with pytest.raises(ValueError, match="cache"):
         cache.get(key)
@@ -102,28 +106,28 @@ def test_caching_client_serves_repeats_without_calling_inner(tmp_path: Path) -> 
     inner = ScriptedClient(["one", "two", "three"], model="m")
     client = CachingClient(inner, ResponseCache(tmp_path))
     assert client.model == "m" and client.is_scripted is True
-    assert client.complete("p", 0.7).text == "one"
-    assert client.complete("p", 0.7).text == "one"  # cache hit
+    assert client.at(1, 1).complete("p", 0.7).text == "one"
+    assert client.at(1, 1).complete("p", 0.7).text == "one"  # cache hit
     assert len(inner.calls) == 1
-    assert client.complete("p", 0.3).text == "two"  # temperature berbeda -> miss
-    assert client.complete("q", 0.7).text == "three"  # prompt berbeda -> miss
+    assert client.at(1, 1).complete("p", 0.3).text == "two"  # temperature berbeda -> miss
+    assert client.at(1, 1).complete("q", 0.7).text == "three"  # prompt berbeda -> miss
     assert len(inner.calls) == 3
 
 
 def test_caching_client_is_persistent_across_instances(tmp_path: Path) -> None:
     a = CachingClient(ScriptedClient(["first"], model="m"), ResponseCache(tmp_path))
-    a.complete("p", 0.7)
+    a.at(1, 1).complete("p", 0.7)
     b_inner = ScriptedClient([], model="m")  # tidak punya jawaban: harus dilayani dari cache
     b = CachingClient(b_inner, ResponseCache(tmp_path))
-    assert b.complete("p", 0.7).text == "first" and b_inner.calls == []
+    assert b.at(1, 1).complete("p", 0.7).text == "first" and b_inner.calls == []
 
 
 def test_caching_client_does_not_cache_failures(tmp_path: Path) -> None:
     inner = ScriptedClient([LLMAPIError("x", retryable=True), "ok"], model="m")
     client = CachingClient(inner, ResponseCache(tmp_path))
     with pytest.raises(LLMAPIError):
-        client.complete("p", 0.7)
-    assert client.complete("p", 0.7).text == "ok"
+        client.at(1, 1).complete("p", 0.7)
+    assert client.at(1, 1).complete("p", 0.7).text == "ok"
 
 
 # ----------------------------------------------------------------------------- GeminiClient
