@@ -153,7 +153,7 @@ def plot_vmr_llm(runs: pd.DataFrame) -> Figure:
     """VMR tahap LLM (uji utama RQ1); metode tanpa tahap LLM tidak digambar."""
     return _bar_panels(
         runs, "vmr_llm", "VMR tahap LLM (median per run)",
-        title="Valid mapping ratio, baris stage=llm (llm_only: seluruh evaluasi)",
+        title="VMR tahap LLM (stage=llm)",
         only_defined=True,
     )  # fmt: skip
 
