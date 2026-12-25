@@ -133,13 +133,10 @@ def test_invalid_config_never_reaches_docker(resnet, arch, tmp_path, docker) -> 
     assert [d.code for d in r.diagnostics] == ["FACTOR_DIVISIBILITY_ERROR"]
 
 
-def test_timeloop_error_becomes_rejected_with_raw_message(resnet, arch, tmp_path) -> None:
+def test_worker_error_aborts_instead_of_becoming_a_rejection(resnet, arch, tmp_path) -> None:
     d = FakeDocker(tmp_path, "/home/workspace/cfbo_eval", mode="rejected")
-    r = make(resnet, arch, tmp_path, d).evaluate(cfg("case_00_opt"))
-    assert not r.valid
-    (diag,) = r.diagnostics
-    assert diag.code == "TIMELOOP_MAPPING_REJECTED"
-    assert diag.raw_message is not None and "Mapping failed: demo" in diag.raw_message
+    with pytest.raises(TimeloopRunError, match="Mapping failed: demo"):
+        make(resnet, arch, tmp_path, d).evaluate(cfg("case_00_opt"))
 
 
 def test_infrastructure_failure_is_not_swallowed(resnet, arch, tmp_path) -> None:
@@ -171,5 +168,16 @@ def test_default_constructor_reads_environment(resnet, arch, monkeypatch, tmp_pa
     monkeypatch.setenv("CFBO_TIMELOOP_CONTAINER", "tl")
     monkeypatch.setenv("CFBO_TIMELOOP_HOST_DIR", str(tmp_path))
     monkeypatch.setenv("CFBO_TIMELOOP_CONTAINER_DIR", "/home/workspace/cfbo_eval")
-    ev = TimeloopEvaluator(resnet, arch)
-    assert ev.name.startswith("timeloop@")
+    monkeypatch.setenv("CFBO_TIMELOOP_IMAGE_TAG", "abc")
+    assert TimeloopEvaluator(resnet, arch).name == "timeloop@abc"
+
+
+@pytest.mark.parametrize("tag", [None, "", "   ", "unspecified"])
+def test_image_tag_is_mandatory(resnet, arch, monkeypatch, tmp_path, docker, tag) -> None:
+    if tag is None:
+        monkeypatch.delenv("CFBO_TIMELOOP_IMAGE_TAG", raising=False)
+    else:
+        monkeypatch.setenv("CFBO_TIMELOOP_IMAGE_TAG", tag)
+    runner = DockerRunner("tl", tmp_path, "/home/workspace/cfbo_eval", run=docker)
+    with pytest.raises(TimeloopRunError, match="CFBO_TIMELOOP_IMAGE_TAG"):
+        TimeloopEvaluator(resnet, arch, runner=runner)

@@ -63,6 +63,42 @@ PE 8×8) dengan keenam `loop_order`.
 Tiga titik energi (satu per kelas) belum cukup untuk korelasi; korelasi butuh banyak kandidat
 (kriteria 2) dan dihitung setelah gerbang.
 
+## Asumsi yang wajib ditulis di naskah (brief v3.3 §5)
+
+Energi dan latensi yang dilaporkan untuk backend `timeloop` bukan keluaran Timeloop murni.
+
+1. **Koreksi presisi linear.** Timeloop dijalankan dengan satu lebar data 8 bit. Energi per tensor
+   di `GlobalBuffer` dan `MainMemory` dikalikan lebar tensor dalam byte (A = 1, B = 1, C = 4) di
+   host. Asumsinya energi per akses sebanding linear dengan lebar word. `RegisterFile` tidak
+   dikoreksi. Pada kelas loop terdalam N dan M, energi output sekitar 79-90% dari total, sehingga
+   hasil sensitif terhadap asumsi ini.
+2. **Batas bandwidth di host.** latensi = max(siklus Timeloop, byte GlobalBuffer / 128,
+   byte MainMemory / 16), dengan byte dihitung dari jumlah akses Timeloop dan bandwidth dari
+   `configs/arch.yaml`. Bandwidth itu parameter model ini, bukan hasil simulasi Timeloop. Pada 4
+   dari 7 kasus smoke suku bandwidth menggandakan latensi.
+3. **Validitas** ditentukan `ConstraintChecker` (presisi 1/1/4 B), bukan Timeloop. Diagnosis yang
+   diberikan ke LLM berasal dari checker itu, bukan dari log Timeloop.
+4. **Gap ke optimum referensi tidak dilaporkan** untuk `timeloop`: optimum referensi hanya sah
+   untuk `analytical_v2`.
+
+Contoh kalimat naskah: "Energy and cycle counts are obtained from timeloop-model with a uniform
+8-bit datapath. Per-tensor energy at the global buffer and main memory is scaled linearly by
+tensor precision, and latency is bounded by fixed buffer and DRAM bandwidths; both adjustments
+are modelling assumptions applied outside Timeloop."
+
+## Tag image, galat worker, dan run paralel
+
+* `CFBO_TIMELOOP_IMAGE_TAG` **wajib**. Tanpa tag, evaluator menolak dibuat. Satu eksperimen hanya
+  boleh memuat satu tag; `aggregate` memeriksa kolom `backend` (`timeloop@<tag>`). Catat tag dan ID
+  image di `PROGRESS.md`: `docker inspect --format '{{.Image}}' <nama_kontainer>`.
+* Galat worker (`status: error`) melempar `TimeloopRunError` dan run menjadi `aborted`. Perbaiki
+  penyebabnya lalu `--resume` dengan tag image yang sama.
+* **Run paralel: satu folder bersama per kontainer.** Nama folder kasus hanya bergantung pada
+  workload dan config, jadi dua proses yang berbagi `CFBO_TIMELOOP_HOST_DIR` dapat menghapus
+  `result.json` satu sama lain. Tiap proses paralel butuh `CFBO_TIMELOOP_CONTAINER`,
+  `CFBO_TIMELOOP_HOST_DIR`, dan salinan `timeloop_worker.py` sendiri. Kode tidak mencegah
+  pelanggaran aturan ini.
+
 ## Menjalankan gerbang
 
 1. Salin `scripts/timeloop_worker.py` ke folder bersama host↔kontainer.
@@ -73,8 +109,8 @@ Tiga titik energi (satu per kelas) belum cukup untuk korelasi; korelasi butuh ba
 
 ## Keterbatasan
 
-* Galat Timeloop pada satu kasus dicatat sebagai `TIMELOOP_MAPPING_REJECTED` dengan pesan mentah;
-  pesan penolakan asli belum pernah teramati (7 kasus smoke semuanya ok), jadi pengelompokan galat
-  template vs penolakan sungguhan baru bisa dinilai setelah kriteria 2 dijalankan.
+* Pesan penolakan asli Timeloop belum pernah teramati, jadi semua galat worker membatalkan run dan
+  kode `TIMELOOP_MAPPING_REJECTED` saat ini tidak pernah dihasilkan. Bila muncul penolakan
+  sungguhan, pengelompokannya disepakati berdua dulu (brief v3.3 §5).
 * ~4 detik per evaluasi (≈6.000 evaluasi benchmark ≈ 6,7 jam berurutan); penyebab belum diukur.
 * GEMM sebagai im2col: tanpa reuse sliding window (keterbatasan brief §3).
