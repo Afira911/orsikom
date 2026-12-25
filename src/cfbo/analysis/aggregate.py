@@ -36,7 +36,7 @@ from cfbo.analysis.metrics import (
     run_metrics,
     summarize,
 )
-from cfbo.analysis.plots import plot_convergence, plot_repair_rate, plot_vmr, save_pdf
+from cfbo.analysis.plots import plot_convergence, plot_repair_rate, plot_vmr, plot_vmr_llm, save_pdf
 from cfbo.analysis.stats import compare, default_comparisons
 from cfbo.store import EVAL_COLUMNS, RunStore, StoreError, validate_evals_rows
 
@@ -126,6 +126,14 @@ def typed_evals(raw: pd.DataFrame) -> pd.DataFrame:
 
 
 # ------------------------------------------------------------------------- satu run
+def _backend_matches(meta_backend: str, row_backend: str) -> bool:
+    """meta.backend vs kolom backend. Untuk Timeloop baris memuat tag image: `timeloop@<tag>`."""
+    if meta_backend != "timeloop":
+        return meta_backend == row_backend
+    name, sep, tag = row_backend.partition("@")
+    return name == "timeloop" and sep == "@" and tag not in ("", "unspecified")
+
+
 def _rel_id(run_dir: Path) -> str:
     seed = run_dir.name
     method_dir = run_dir.parent
@@ -164,8 +172,12 @@ def _load_run(
             f"{run_id}: meta.fallback_count {meta['fallback_count']} != {n_fallback} baris "
             "fallback_random"
         )
-    if rows and meta["backend"] != rows[0]["backend"]:
-        problems.append(f"{run_id}: meta.backend {meta['backend']!r} != backend di evals.csv")
+    for b in sorted({r["backend"] for r in rows}):
+        if not _backend_matches(meta["backend"], b):
+            problems.append(
+                f"{run_id}: meta.backend {meta['backend']!r} tidak cocok dengan backend {b!r} "
+                "di evals.csv"
+            )
     if strict and meta["status"] != "completed":
         problems.append(f"{run_id}: status {meta['status']!r}, strict menuntut completed")
     try:
@@ -208,7 +220,8 @@ def aggregate(
         issues.extend(f"{rid}: run diharapkan tetapi tidak ada" for rid in sorted(want - found_ids))
         issues.extend(f"{rid}: run ada tetapi tidak diharapkan" for rid in sorted(found_ids - want))
 
-    backends = sorted({m["backend"] for m in metas})
+    # Dari baris, bukan meta: tag image Timeloop hanya ada di kolom backend evals.csv.
+    backends = sorted({r["backend"] for r in all_rows})
     if len(backends) > 1:
         issues.append(f"backend campuran dalam satu eksperimen: {backends}")
 
@@ -323,6 +336,7 @@ def analyze_experiment(
         for w in sorted(runs["workload"].unique())
     }
     figs["vmr.pdf"] = plot_vmr(runs)
+    figs["vmr_llm.pdf"] = plot_vmr_llm(runs)
     figs["repair_rate.pdf"] = plot_repair_rate(runs)
 
     exp_dir = Path(results_dir) / exp_id

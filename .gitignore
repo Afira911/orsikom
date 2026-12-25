@@ -1,8 +1,17 @@
-# Hasil eksperimen: jangan di-commit kecuali tiga berkas ringkasan berikut
+# Hasil eksperimen: jangan di-commit kecuali tiga berkas ringkasan berikut.
+# `analyze` menulis ringkasan ke results/<exp_id>/, jadi pengecualiannya harus sampai ke subfolder.
 results/*
 !results/summary.csv
 !results/stats.csv
 !results/reference_optimum.json
+!results/*/
+results/*/*
+!results/*/summary.csv
+!results/*/stats.csv
+
+# Keluaran lokal Timeloop: laporan gerbang (--out bawaan) dan folder bersama host <-> kontainer
+/gate_report.md
+/timeloop_share*/
 
 # Python
 __pycache__/

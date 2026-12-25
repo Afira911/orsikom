@@ -31,7 +31,7 @@ def test_analyze_writes_all_outputs(grid: Path) -> None:
     for name in ("all_evals.csv", "summary.csv", "stats.csv", "run_metrics.csv"):
         assert (exp_dir / name).is_file(), name
     pdfs = sorted(p.name for p in (exp_dir / "figures").glob("*.pdf"))
-    assert pdfs == ["convergence_resnet50_conv3x.pdf", "repair_rate.pdf", "vmr.pdf"]
+    assert pdfs == ["convergence_resnet50_conv3x.pdf", "repair_rate.pdf", "vmr.pdf", "vmr_llm.pdf"]
     assert out.warnings is not None
 
 

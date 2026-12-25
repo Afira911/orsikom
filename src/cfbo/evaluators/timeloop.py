@@ -21,9 +21,10 @@ dan tanpa batas bandwidth (lihat docs/timeloop_mapping.md):
   Dapat dimatikan (`bandwidth_bound=False`).
 * **Area.** Diambil dari ConstraintChecker, sama untuk semua backend (`Ppa.area_mm2=None`).
 
-Galat Timeloop pada satu kasus (`status: error`) menjadi TIMELOOP_MAPPING_REJECTED dengan
-pesan mentah. Kegagalan infrastruktur (docker tak terjangkau, `result.json` tak terbentuk)
-dilempar sebagai `TimeloopRunError` dan tidak ditelan.
+Galat worker (`status: error`) dan kegagalan infrastruktur (docker tak terjangkau, `result.json`
+tak terbentuk) sama-sama dilempar sebagai `TimeloopRunError` sehingga run dibatalkan (brief
+v3.3 §5). Tidak ada yang dicatat sebagai TIMELOOP_MAPPING_REJECTED sampai pesan penolakan asli
+Timeloop teramati dan disepakati. `CFBO_TIMELOOP_IMAGE_TAG` wajib diisi.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from cfbo.contracts import ArchSpec, DesignConfig, Workload
-from cfbo.evaluators.base import CheckedEvaluator, MappingRejected, Ppa
+from cfbo.evaluators.base import CheckedEvaluator, Ppa
 from cfbo.evaluators.timeloop_spec import write_case
 from cfbo.evaluators.timeloop_stats import TimeloopStats, parse_stats
 
@@ -52,7 +53,7 @@ _PRECISION_LEVELS = ("GlobalBuffer", "MainMemory")  # RegisterFile tidak dikorek
 
 
 class TimeloopRunError(RuntimeError):
-    """Kegagalan infrastruktur menjalankan Timeloop (bukan penolakan pemetaan)."""
+    """Timeloop tak bisa memberi hasil (konfigurasi, infrastruktur, atau galat worker)."""
 
 
 class CaseRunner(Protocol):
@@ -144,7 +145,11 @@ class TimeloopEvaluator(CheckedEvaluator):
     ) -> None:
         super().__init__(workload, arch, **kw)
         self.runner: CaseRunner = runner if runner is not None else DockerRunner.from_env()
-        tag = image_tag or os.environ.get(ENV_IMAGE_TAG) or "unspecified"
+        tag = (image_tag or os.environ.get(ENV_IMAGE_TAG) or "").strip()
+        if tag in ("", "unspecified"):
+            raise TimeloopRunError(
+                f"backend timeloop wajib diberi tag image: isi {ENV_IMAGE_TAG} (brief v3.3 §5)"
+            )
         self.name = f"timeloop@{tag}"
         self.bandwidth_bound = bandwidth_bound
 
@@ -158,7 +163,9 @@ class TimeloopEvaluator(CheckedEvaluator):
         write_case(case, self.workload, cfg)
         result = self.runner(case)
         if result.get("status") != "ok":
-            raise MappingRejected(str(result.get("error") or "Timeloop gagal tanpa pesan"))
+            raise TimeloopRunError(
+                f"worker Timeloop gagal untuk {case}: {result.get('error') or 'tanpa pesan galat'}"
+            )
         stats = parse_stats((case / result["stats_file"]).read_text(encoding="utf-8"))
         if stats.cycles != int(result["cycles"]):
             raise TimeloopRunError(

@@ -28,7 +28,7 @@ from scipy import stats as sps
 from cfbo.analysis.metrics import METHOD_ORDER
 
 ALTERNATIVES = ("two-sided", "less", "greater")
-METRICS = ("best_log10_edp", "vmr", "repair_rate", "first_valid_iter", "gap_log10")
+METRICS = ("best_log10_edp", "vmr", "vmr_llm", "repair_rate", "first_valid_iter", "gap_log10")
 
 
 class StatsError(ValueError):
@@ -107,11 +107,14 @@ def default_comparisons() -> list[Comparison]:
     """Rencana uji yang didaftarkan sebelum melihat data (brief §7).
 
     RQ1: apakah diagnosis terstruktur membantu? cf_llm_bo vs llm_bo_nofb pada repair rate dan VMR
-    (uji utama). RQ2: apakah cf_llm_bo menemukan EDP valid lebih rendah? Melawan tiap pembanding.
+    tahap LLM (uji utama). VMR seluruh evaluasi hanya sekunder dan punya keluarga Holm sendiri,
+    agar tidak memperberat koreksi uji utama. RQ2: apakah cf_llm_bo menemukan EDP valid lebih
+    rendah? Melawan tiap pembanding.
     """
     plan = [
         Comparison("RQ1", "repair_rate", "cf_llm_bo", "llm_bo_nofb", primary=True),
-        Comparison("RQ1", "vmr", "cf_llm_bo", "llm_bo_nofb", primary=True),
+        Comparison("RQ1", "vmr_llm", "cf_llm_bo", "llm_bo_nofb", primary=True),
+        Comparison("RQ1-sekunder", "vmr", "cf_llm_bo", "llm_bo_nofb"),
     ]
     plan += [
         Comparison("RQ2", "best_log10_edp", "cf_llm_bo", m)

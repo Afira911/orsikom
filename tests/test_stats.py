@@ -210,3 +210,11 @@ def test_default_comparisons_have_no_duplicates() -> None:
     comps = default_comparisons()
     keys = [(c.family, c.metric, c.a, c.b) for c in comps]
     assert len(keys) == len(set(keys))
+
+
+def test_rq1_primary_uses_llm_stage_vmr_and_full_vmr_is_secondary() -> None:
+    comps = default_comparisons()
+    assert {c.metric for c in comps if c.primary} == {"repair_rate", "vmr_llm"}
+    (full,) = [c for c in comps if c.metric == "vmr"]
+    assert not full.primary and (full.a, full.b) == ("cf_llm_bo", "llm_bo_nofb")
+    assert full.family != "RQ1"  # uji sekunder tidak ikut memperberat koreksi Holm uji utama
