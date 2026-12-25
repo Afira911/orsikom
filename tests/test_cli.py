@@ -344,10 +344,17 @@ def test_pilot_and_full_run_with_gemini_provider(tmp_path: Path, cmd: str) -> No
 
 
 # ---------------------------------------------------------- CLI: subperintah milik peran lain
-@pytest.mark.parametrize("cmd", ["aggregate", "analyze"])
-def test_not_yet_implemented_subcommands_fail_hard(capsys, cmd: str) -> None:
-    assert _run([cmd]) == 2
-    assert "belum" in capsys.readouterr().err
+def test_aggregate_and_analyze_are_wired(tmp_path: Path, capsys) -> None:
+    cfg = _write(tmp_path, _cfg_dict(seeds=[42, 123]))
+    results = tmp_path / "results"
+    assert main(_base_args("sanity", cfg, results)) == 0  # evaluator analitik asli
+    common = ["--exp-id", "t1", "--results-dir", str(results), "--config", str(cfg)]
+    assert _run(["aggregate", *common, "--strict"]) == 0
+    assert (results / "t1" / "all_evals.csv").is_file()
+    assert _run(["analyze", *common]) == 0
+    assert (results / "t1" / "summary.csv").is_file()
+    capsys.readouterr()
+    assert _run(["aggregate", "--exp-id", "ghost", "--results-dir", str(results)]) == 2
 
 
 def test_cli_without_subcommand_is_usage_error() -> None:

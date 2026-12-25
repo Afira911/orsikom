@@ -6,8 +6,8 @@ Subperintah:
 - `ref-optimum` (M3): optimum referensi analytical_v2 lewat pencarian menyeluruh; logikanya murni
   di `cfbo.evaluators.reference` (Orang 1), modul ini hanya memuat konfigurasi, mencetak, dan
   menulis JSON. Berkas keluaran ditulis hanya bila semua workload lolos verifikasi.
-- `aggregate`, `analyze` (M9) milik Orang 1; sampai diimplementasikan mereka gagal keras dengan
-  exit 2 (bukan diam-diam tidak melakukan apa-apa).
+- `aggregate`, `analyze` (M9, milik Orang 1): argumen diteruskan apa adanya ke
+  `cfbo.analysis.__main__`.
 
 Kode keluar: 0 sukses · 1 ada run yang `aborted` (lanjutkan dengan `--resume`) atau verifikasi
 optimum gagal · 2 kesalahan penggunaan/konfigurasi, tidak ada run yang dimulai (atau run yang ada
@@ -23,6 +23,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from cfbo import BRIEF_VERSION
+from cfbo.analysis.__main__ import main as analysis_main
 from cfbo.contracts import ArchSpec, Evaluator, LLMClient, Workload
 from cfbo.evaluators.reference import find_optimum, optimum_record, verify_optimum
 from cfbo.llm.client import (
@@ -53,7 +54,7 @@ from cfbo.store import RunStore
 EvaluatorFactory = Callable[[str, Workload, ArchSpec], Evaluator]
 
 RUN_COMMANDS = ("sanity", "pilot", "full")
-OTHER_OWNERS = {"aggregate": "M9, Orang 1", "analyze": "M9, Orang 1"}
+ANALYSIS_COMMANDS = ("aggregate", "analyze")
 DEFAULT_REF_WORKLOADS = ("resnet50_conv3x", "bert_ffn")
 
 
@@ -112,9 +113,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ref.add_argument("--seed", type=int, default=0, help="seed sampel verifikasi")
     ref.add_argument("--chunk-size", type=int, default=1 << 20)
-    for name, owner in OTHER_OWNERS.items():
-        p = sub.add_parser(name, help=f"belum diimplementasikan ({owner})")
-        p.add_argument("rest", nargs=argparse.REMAINDER)
+    for name in ANALYSIS_COMMANDS:  # hanya untuk --help; opsinya diurai cfbo.analysis
+        sub.add_parser(name, help=f"analisis hasil ({name})", add_help=False)
     return parser
 
 
@@ -229,12 +229,12 @@ def _ref_optimum(args: argparse.Namespace) -> int:
 def main(
     argv: Sequence[str] | None = None, *, evaluator_factory: EvaluatorFactory | None = None
 ) -> int:
-    args = build_parser().parse_args(list(sys.argv[1:] if argv is None else argv))
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in ANALYSIS_COMMANDS:
+        return analysis_main(argv)
+    args = build_parser().parse_args(argv)
     if args.command == "ref-optimum":
         return _ref_optimum(args)
-    if args.command in OTHER_OWNERS:
-        owner = OTHER_OWNERS[args.command]
-        return _err(f"subperintah '{args.command}' belum diimplementasikan ({owner})")
     factory = evaluator_factory if evaluator_factory is not None else default_evaluator_factory
     return _run_experiment(args, factory)
 
