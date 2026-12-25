@@ -1,0 +1,246 @@
+From 1e2305254d2cd9561cd34c57fcc3a417dcf0e655 Mon Sep 17 00:00:00 2001
+From: Draf asisten <draf@example.invalid>
+Date: Fri, 25 Dec 2026 08:43:53 +0000
+Subject: [PATCH] Brief v3.4: median kurva per metode, caption vmr_llm, catat
+ persetujuan Gerbang 0
+
+---
+ BRIEF_CF-LLM-BO.md         |  5 +++--
+ CLAUDE.md                  |  5 +++--
+ PROGRESS.md                | 14 ++++++++++++-
+ src/cfbo/__init__.py       |  2 +-
+ src/cfbo/analysis/plots.py | 30 +++++++++++++++++---------
+ tests/test_plots.py        | 43 ++++++++++++++++++++++++++++++++------
+ 6 files changed, 77 insertions(+), 22 deletions(-)
+
+diff --git a/BRIEF_CF-LLM-BO.md b/BRIEF_CF-LLM-BO.md
+index a76b592..afa0ab5 100644
+--- a/BRIEF_CF-LLM-BO.md
++++ b/BRIEF_CF-LLM-BO.md
+@@ -1,4 +1,4 @@
+-# BRIEF CF-LLM-BO v3.3 — satu-satunya acuan (PRD + skema + alur kerja + tugas)
++# BRIEF CF-LLM-BO v3.4 — satu-satunya acuan (PRD + skema + alur kerja + tugas)
+ 
+ ## 0. Cara pakai
+ Simpan file ini di root repo baru (kalau pakai Claude Code, salin juga sebagai `CLAUDE.md`). Tiap sesi, tempel/rujuk file ini lalu tulis satu kalimat:
+@@ -77,7 +77,7 @@ Tanpa duplikat dalam satu run; tiap evaluasi (valid/invalid) memakai 1 anggaran.
+ 
+ ## 7. Eksperimen, metrik, kontrak data
+ Seeds: 42, 123, 2026, 7, 11, 101, 202, 303, 404, 505. Sanity: 5 metode × resnet × seed 42 × 15 evaluasi (n_llm=3, vanilla init=5). Pilot: 5×2 workload×seed 42,123 (20 run). Full: 5×2×10 = 100 run = 6.000 evaluasi (±2.000 panggilan LLM).
+-Metrik: VMR; best valid EDP (median, IQR); repair rate = repair valid / repair attempt; iterasi sampai valid pertama; kurva best-so-far log10(EDP) **per workload**; gap ke optimum referensi (hanya analytical_v2, pencarian menyeluruh); Wilcoxon signed-rank berpasangan per (workload, seed) + koreksi Holm; uji utama RQ1 = cf_llm_bo vs llm_bo_nofb pada repair rate dan **VMR tahap LLM** (porsi valid dari semua baris `stage=llm`); VMR 60 evaluasi hanya metrik sekunder. Kurva konvergensi mulai pada iterasi ketika semua run sudah punya titik valid.
++Metrik: VMR; best valid EDP (median, IQR); repair rate = repair valid / repair attempt; iterasi sampai valid pertama; kurva best-so-far log10(EDP) **per workload**; gap ke optimum referensi (hanya analytical_v2, pencarian menyeluruh); Wilcoxon signed-rank berpasangan per (workload, seed) + koreksi Holm; uji utama RQ1 = cf_llm_bo vs llm_bo_nofb pada repair rate dan **VMR tahap LLM** (porsi valid dari semua baris `stage=llm`); VMR 60 evaluasi hanya metrik sekunder. Kurva konvergensi per workload: metode yang punya run tanpa titik valid sampai akhir tidak digambar mediannya dan disebut di gambar; metode lainnya mulai pada iterasi ketika semua run mereka sudah punya titik valid. Caption gambar `vmr_llm` wajib menulis "`llm_only` = 60 evaluasi".
+ 
+ **Kode** (`src/cfbo/`): `contracts.py` · `space.py` (DesignSpace: `sample, candidates(n,rng,exclude), contains, options_ok, encode→(n,16), describe, size`) · `constraints.py` · `evaluators/{base,analytical,timeloop}.py` · `llm/{client,prompts,parse,agent}.py` · `optimizers/{base,random_search,gp_bo,llm_methods}.py` · `store.py` · `runner.py` · `analysis/{aggregate,metrics,stats,plots}.py` · `cli.py` (`cfbo sanity|pilot|full|aggregate|analyze|ref-optimum`, flag `--config --resume`). Modul murni tanpa I/O dan tanpa global state; I/O hanya di store/runner/cli. Python ≥3.11, type hints, ruff bersih, CI pytest+ruff.
+ **Tipe:** `DesignConfig` (11 field; JSON kanonik kunci tetap tanpa spasi; hash sha256), `Workload`, `ArchSpec`, `Diagnostic` (§4), `EvalResult{valid, diagnostics, violation_severity, energy_uj, latency_cycles, area_mm2, edp, backend, eval_time_s}` (invarian: valid ⇒ diagnostics kosong & edp terisi; ¬valid ⇒ edp null), `Proposal{cfg, stage, candidate_source, is_repair, parent_iter, predicted_log_edp, predicted_p_valid, surrogate_trained, llm_meta}` (`llm_meta`: dict atau null; kunci yang dibaca runner: `llm_model, prompt_tokens, completion_tokens, llm_retries`, menjadi kolom evals.csv bernama sama), `RunState` (riwayat, `tried_hashes`, `top_valid(5)`, `recent_invalid(5)`, `y_worst`). Protocol: `Evaluator.evaluate(cfg)`, `LLMClient.complete(prompt, temperature)`, `Optimizer.propose(state, it)`.
+@@ -131,3 +131,4 @@ Metrik: VMR; best valid EDP (median, IQR); repair rate = repair valid / repair a
+ | 3.1 | 2026-12-19 | Penyelarasan dengan M5 (Orang 2, disetujui Orang 1): `config_hash` di meta.json; penamaan `library_versions`, `started_utc`, `finished_utc`; definisi `method_idx`; kunci `llm_meta`; konvensi penulisan CSV; `mode` llm_log. |
+ | 3.2 | 2026-12-20 | Keputusan M2 #1 dan #2 (disetujui Orang 1 dan Orang 2): definisi "di luar domain" memakai `options_ok` (tile yang tak membagi tetap dievaluasi dan didiagnosis); angka dan skala FACTOR_DIVISIBILITY_ERROR; alur bersama `CheckedEvaluator` (ConstraintChecker dulu untuk semua backend); `options_ok` di daftar API §7 |
+ | 3.3 | 2026-12-25 | Model `gemini-4-hydrogen` (temperature diabaikan; thinking `MEDIUM`); backend `timeloop` dan aturannya; uji utama RQ1 = repair rate dan VMR tahap LLM; awal kurva konvergensi; cache LLM per run dan per percobaan. |
++| 3.4 | 2026-12-25 | Median kurva konvergensi hanya dihilangkan untuk metode yang punya run tanpa titik valid (disebut di gambar); caption `vmr_llm` wajib menulis "`llm_only` = 60 evaluasi". |
+diff --git a/CLAUDE.md b/CLAUDE.md
+index a76b592..afa0ab5 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -1,4 +1,4 @@
+-# BRIEF CF-LLM-BO v3.3 — satu-satunya acuan (PRD + skema + alur kerja + tugas)
++# BRIEF CF-LLM-BO v3.4 — satu-satunya acuan (PRD + skema + alur kerja + tugas)
+ 
+ ## 0. Cara pakai
+ Simpan file ini di root repo baru (kalau pakai Claude Code, salin juga sebagai `CLAUDE.md`). Tiap sesi, tempel/rujuk file ini lalu tulis satu kalimat:
+@@ -77,7 +77,7 @@ Tanpa duplikat dalam satu run; tiap evaluasi (valid/invalid) memakai 1 anggaran.
+ 
+ ## 7. Eksperimen, metrik, kontrak data
+ Seeds: 42, 123, 2026, 7, 11, 101, 202, 303, 404, 505. Sanity: 5 metode × resnet × seed 42 × 15 evaluasi (n_llm=3, vanilla init=5). Pilot: 5×2 workload×seed 42,123 (20 run). Full: 5×2×10 = 100 run = 6.000 evaluasi (±2.000 panggilan LLM).
+-Metrik: VMR; best valid EDP (median, IQR); repair rate = repair valid / repair attempt; iterasi sampai valid pertama; kurva best-so-far log10(EDP) **per workload**; gap ke optimum referensi (hanya analytical_v2, pencarian menyeluruh); Wilcoxon signed-rank berpasangan per (workload, seed) + koreksi Holm; uji utama RQ1 = cf_llm_bo vs llm_bo_nofb pada repair rate dan **VMR tahap LLM** (porsi valid dari semua baris `stage=llm`); VMR 60 evaluasi hanya metrik sekunder. Kurva konvergensi mulai pada iterasi ketika semua run sudah punya titik valid.
++Metrik: VMR; best valid EDP (median, IQR); repair rate = repair valid / repair attempt; iterasi sampai valid pertama; kurva best-so-far log10(EDP) **per workload**; gap ke optimum referensi (hanya analytical_v2, pencarian menyeluruh); Wilcoxon signed-rank berpasangan per (workload, seed) + koreksi Holm; uji utama RQ1 = cf_llm_bo vs llm_bo_nofb pada repair rate dan **VMR tahap LLM** (porsi valid dari semua baris `stage=llm`); VMR 60 evaluasi hanya metrik sekunder. Kurva konvergensi per workload: metode yang punya run tanpa titik valid sampai akhir tidak digambar mediannya dan disebut di gambar; metode lainnya mulai pada iterasi ketika semua run mereka sudah punya titik valid. Caption gambar `vmr_llm` wajib menulis "`llm_only` = 60 evaluasi".
+ 
+ **Kode** (`src/cfbo/`): `contracts.py` · `space.py` (DesignSpace: `sample, candidates(n,rng,exclude), contains, options_ok, encode→(n,16), describe, size`) · `constraints.py` · `evaluators/{base,analytical,timeloop}.py` · `llm/{client,prompts,parse,agent}.py` · `optimizers/{base,random_search,gp_bo,llm_methods}.py` · `store.py` · `runner.py` · `analysis/{aggregate,metrics,stats,plots}.py` · `cli.py` (`cfbo sanity|pilot|full|aggregate|analyze|ref-optimum`, flag `--config --resume`). Modul murni tanpa I/O dan tanpa global state; I/O hanya di store/runner/cli. Python ≥3.11, type hints, ruff bersih, CI pytest+ruff.
+ **Tipe:** `DesignConfig` (11 field; JSON kanonik kunci tetap tanpa spasi; hash sha256), `Workload`, `ArchSpec`, `Diagnostic` (§4), `EvalResult{valid, diagnostics, violation_severity, energy_uj, latency_cycles, area_mm2, edp, backend, eval_time_s}` (invarian: valid ⇒ diagnostics kosong & edp terisi; ¬valid ⇒ edp null), `Proposal{cfg, stage, candidate_source, is_repair, parent_iter, predicted_log_edp, predicted_p_valid, surrogate_trained, llm_meta}` (`llm_meta`: dict atau null; kunci yang dibaca runner: `llm_model, prompt_tokens, completion_tokens, llm_retries`, menjadi kolom evals.csv bernama sama), `RunState` (riwayat, `tried_hashes`, `top_valid(5)`, `recent_invalid(5)`, `y_worst`). Protocol: `Evaluator.evaluate(cfg)`, `LLMClient.complete(prompt, temperature)`, `Optimizer.propose(state, it)`.
+@@ -131,3 +131,4 @@ Metrik: VMR; best valid EDP (median, IQR); repair rate = repair valid / repair a
+ | 3.1 | 2026-12-19 | Penyelarasan dengan M5 (Orang 2, disetujui Orang 1): `config_hash` di meta.json; penamaan `library_versions`, `started_utc`, `finished_utc`; definisi `method_idx`; kunci `llm_meta`; konvensi penulisan CSV; `mode` llm_log. |
+ | 3.2 | 2026-12-20 | Keputusan M2 #1 dan #2 (disetujui Orang 1 dan Orang 2): definisi "di luar domain" memakai `options_ok` (tile yang tak membagi tetap dievaluasi dan didiagnosis); angka dan skala FACTOR_DIVISIBILITY_ERROR; alur bersama `CheckedEvaluator` (ConstraintChecker dulu untuk semua backend); `options_ok` di daftar API §7 |
+ | 3.3 | 2026-12-25 | Model `gemini-4-hydrogen` (temperature diabaikan; thinking `MEDIUM`); backend `timeloop` dan aturannya; uji utama RQ1 = repair rate dan VMR tahap LLM; awal kurva konvergensi; cache LLM per run dan per percobaan. |
++| 3.4 | 2026-12-25 | Median kurva konvergensi hanya dihilangkan untuk metode yang punya run tanpa titik valid (disebut di gambar); caption `vmr_llm` wajib menulis "`llm_only` = 60 evaluasi". |
+diff --git a/PROGRESS.md b/PROGRESS.md
+index 9b5fd88..c36fd57 100644
+--- a/PROGRESS.md
++++ b/PROGRESS.md
+@@ -341,7 +341,9 @@ Branch `feat/M9-analisis`. M9 dikerjakan lebih dulu karena M4 (Orang 1) dan M6 (
+ 
+ **Catatan perbaikan (M7)**: `PROGRESS.md` di `main` ternyata memuat penanda konflik yang ter-commit (`<<<<<<< HEAD` / `=======` / `>>>>>>> M9: analisis ...`, dibawa dari commit M9 dan M4) di antara catatan M6 dan M9. Tidak ada teks yang dihapus; hanya baris penanda dibuang dan urutan catatan dipertahankan.
+ 
+-## 2026-12-25 — Brief v3.3 (DRAF, MENUNGGU PERSETUJUAN ORANG 1 DAN ORANG 2)
++## 2026-12-25 — Brief v3.3 (DISETUJUI, merged lewat PR #16)
++
++**Persetujuan Gerbang 0 (Orang 2, diteruskan oleh Orang 1, dicatat 2026-12-25):** model `gemini-4-hydrogen` dengan thinking `MEDIUM`; backend `timeloop`; uji utama RQ1 = repair rate dan VMR tahap LLM; M4/M9 disetujui.
+ 
+ - Brief + CLAUDE.md, `BRIEF_VERSION`, dan tiga YAML eksperimen: model `gemini-4-hydrogen`, backend `timeloop`, uji utama RQ1 (repair rate, VMR tahap LLM), cache per run.
+ - Belum diimplementasikan: perbaikan M4/M9, M8 (cache, thinking level). Jangan jalankan sanity/pilot sebelum itu.
+@@ -400,3 +402,13 @@ Branch `feat/M8-llm-methods` (dari `main` @ e000225). Dikerjakan oleh AI atas pe
+ 
+ ## 2026-12-25 — Orang 2 · Smoke test Gemini lulus
+ `gemini-4-hydrogen`, thinking MEDIUM: parse ok, prompt 1105 token, completion 3310 token, latensi 16,5 dtk. Percobaan sebelumnya kena 503 (server penuh). `google-genai` dikunci ke 3.12.0.
++
++## 2026-12-25 — Brief v3.4 · Orang 1 · kurva konvergensi dan `vmr_llm` — MENUNGGU REVIEW ORANG 2
++
++**Keputusan**
++1. Kurva: hanya metode yang punya run tanpa titik valid sampai akhir yang tidak digambar mediannya, dan metode itu disebut di gambar. Ini menggantikan penghapusan median semua metode pada workload tersebut.
++2. `vmr_llm`: setuju dipakai apa adanya; caption wajib menulis "`llm_only` = 60 evaluasi".
++
++**Diubah:** `analysis/plots.py`, `tests/test_plots.py`, brief §7 dan §10, `CLAUDE.md`, `BRIEF_VERSION` = 3.4. Gambar `vmr_llm.pdf` juga memuat jumlah evaluasi `llm_only` dari data.
++
++**Tafsiran yang perlu dicek reviewer:** metode yang tersisa tetap mulai serentak saat semua run mereka valid.
+diff --git a/src/cfbo/__init__.py b/src/cfbo/__init__.py
+index a2905ce..95c0037 100644
+--- a/src/cfbo/__init__.py
++++ b/src/cfbo/__init__.py
+@@ -1,4 +1,4 @@
+ """CF-LLM-BO: Constraint-Feedback LLM-Assisted Bayesian Optimization."""
+ 
+ __version__ = "0.1.0"
+-BRIEF_VERSION = "3.3"
++BRIEF_VERSION = "3.4"
+diff --git a/src/cfbo/analysis/plots.py b/src/cfbo/analysis/plots.py
+index 620718d..b36a726 100644
+--- a/src/cfbo/analysis/plots.py
++++ b/src/cfbo/analysis/plots.py
+@@ -47,23 +47,28 @@ def plot_convergence(
+ ) -> Figure:
+     """Best-so-far log10(EDP): median dan pita IQR lintas seed, satu garis per metode.
+ 
+-    Garis baru mulai pada iterasi ketika semua run (semua metode pada workload ini) sudah punya
+-    titik valid (brief v3.3 §7), agar median tak bias penyintas. Panel bawah tetap menunjukkan
+-    jumlah run yang belum punya titik valid pada tiap iterasi. Bila iterasi awal bersama itu tak
+-    pernah tercapai, panel atas tidak memuat median dan alasannya ditulis di gambar.
++    Metode yang punya run tanpa titik valid sampai akhir tidak digambar mediannya dan namanya
++    ditulis di gambar (brief v3.4 §7). Metode lainnya mulai serentak pada iterasi ketika semua run
++    mereka sudah punya titik valid, agar median tak bias penyintas. Panel bawah tetap menunjukkan
++    jumlah run tanpa titik valid untuk semua metode.
+     """
+     sub = curves[curves["workload"] == workload]
+     if sub.empty:
+         raise ValueError(f"workload {workload!r} tidak ada di data kurva")
+     fig = Figure(figsize=(6.4, 4.6), layout="constrained")
+     ax, ax_n = fig.subplots(2, 1, sharex=True, gridspec_kw={"height_ratios": [4, 1]})
+-    pending = sub.groupby("iter")["n_no_valid"].sum()
++    final = sub.sort_values("iter").groupby("method")["n_no_valid"].last()
++    omitted = [m for m in _present(sub["method"]) if final[m] > 0]
++    pending = sub[~sub["method"].isin(omitted)].groupby("iter")["n_no_valid"].sum()
+     ready = pending[pending == 0]
+     start = ready.index.min() if len(ready) else None
+     for method in _present(sub["method"]):
+         g = sub[sub["method"] == method].sort_values("iter")
+         x = g["iter"].to_numpy()
+-        shown = x >= start if start is not None else np.zeros(len(x), dtype=bool)
++        if method in omitted or start is None:
++            shown = np.zeros(len(x), dtype=bool)
++        else:
++            shown = x >= start
+         med, q25, q75 = (
+             np.where(shown, g[c].to_numpy(dtype=float), np.nan) for c in ("median", "q25", "q75")
+         )
+@@ -73,10 +78,11 @@ def plot_convergence(
+             x, g["n_no_valid"].to_numpy(dtype=float), where="mid", color=_color(method),
+             lw=1.2, label=f"_{method}",
+         )  # fmt: skip
+-    if start is None:
++    if omitted:
+         ax.text(
+-            0.5, 0.5, "median tidak digambar: ada run tanpa titik valid sampai akhir",
+-            ha="center", va="center", fontsize=8, transform=ax.transAxes,
++            0.01, 0.02,
++            "median tidak digambar (ada run tanpa titik valid): " + ", ".join(omitted),
++            ha="left", va="bottom", fontsize=7, transform=ax.transAxes, wrap=True,
+         )  # fmt: skip
+     if reference is not None:
+         ax.axhline(
+@@ -151,11 +157,15 @@ def plot_vmr(runs: pd.DataFrame) -> Figure:
+ 
+ def plot_vmr_llm(runs: pd.DataFrame) -> Figure:
+     """VMR tahap LLM (uji utama RQ1); metode tanpa tahap LLM tidak digambar."""
+-    return _bar_panels(
++    fig = _bar_panels(
+         runs, "vmr_llm", "VMR tahap LLM (median per run)",
+         title="VMR tahap LLM (stage=llm)",
+         only_defined=True,
+     )  # fmt: skip
++    llm_only = runs.loc[runs["method"] == "llm_only", "n_evals"]
++    if len(llm_only):
++        fig.supxlabel(f"llm_only = {int(llm_only.max())} evaluasi", fontsize=8)
++    return fig
+ 
+ 
+ def plot_repair_rate(runs: pd.DataFrame) -> Figure:
+diff --git a/tests/test_plots.py b/tests/test_plots.py
+index e4819f5..b394cec 100644
+--- a/tests/test_plots.py
++++ b/tests/test_plots.py
+@@ -12,7 +12,7 @@ from matplotlib.figure import Figure
+ 
+ from cfbo.analysis.aggregate import aggregate
+ from cfbo.analysis.metrics import Reference, convergence_curves, run_metrics
+-from cfbo.analysis.plots import plot_convergence, plot_repair_rate, plot_vmr, save_pdf
++from cfbo.analysis.plots import plot_convergence, plot_repair_rate, plot_vmr, plot_vmr_llm, save_pdf
+ from cfbo.space import DesignSpace
+ from tests.synth_runs import write_hand_grid
+ 
+@@ -73,13 +73,31 @@ def test_convergence_starts_when_all_runs_of_all_methods_are_valid() -> None:
+         np.testing.assert_allclose(_ydata(fig, method), [np.nan, np.nan, 8.0])
+ 
+ 
+-def test_convergence_without_common_start_draws_no_median_and_says_why(
+-    evals: pd.DataFrame,
+-) -> None:
+-    fig = plot_convergence(convergence_curves(evals), W, None)  # random tak pernah valid
++def _notes(fig: Figure) -> str:
++    return " ".join(t.get_text() for t in fig.axes[0].texts)
++
++
++def test_convergence_omits_only_methods_with_never_valid_runs() -> None:
++    curves = _curves(cf_llm_bo=[1, 0, 0], llm_only=[0, 0, 0], random=[2, 1, 1])
++    fig = plot_convergence(curves, W, None)
++    assert np.isnan(_ydata(fig, "random")).all()
++    # random dikeluarkan, jadi awal bersama ditentukan metode lain saja (iter 2)
++    for method in ("cf_llm_bo", "llm_only"):
++        np.testing.assert_allclose(_ydata(fig, method), [np.nan, 8.5, 8.0])
++    assert "random" in _notes(fig)
++    assert "cf_llm_bo" not in _notes(fig) and "llm_only" not in _notes(fig)
++
++
++def test_convergence_names_every_method_when_none_can_be_drawn() -> None:
++    fig = plot_convergence(_curves(cf_llm_bo=[1, 1, 1], random=[2, 1, 1]), W, None)
+     assert np.isnan(_ydata(fig, "cf_llm_bo")).all()
+     assert np.isnan(_ydata(fig, "random")).all()
+-    assert any("tanpa titik valid" in t.get_text() for t in fig.axes[0].texts)
++    assert "cf_llm_bo" in _notes(fig) and "random" in _notes(fig)
++
++
++def test_convergence_has_no_note_when_all_methods_are_drawn() -> None:
++    fig = plot_convergence(_curves(cf_llm_bo=[1, 0, 0], random=[2, 1, 0]), W, None)
++    assert _notes(fig) == ""
+ 
+ 
+ def test_convergence_draws_reference_line_when_given(evals: pd.DataFrame) -> None:
+@@ -123,6 +141,19 @@ def test_repair_rate_bars_only_methods_with_attempts(evals: pd.DataFrame) -> Non
+     assert ax.patches[0].get_height() == pytest.approx(0.25)
+ 
+ 
++def test_vmr_llm_figure_states_llm_only_evaluation_count() -> None:
++    runs = pd.DataFrame(
++        {
++            "workload": [W, W],
++            "method": ["llm_only", "cf_llm_bo"],
++            "vmr_llm": [0.5, 0.4],
++            "n_evals": [60, 60],
++        }
++    )
++    texts = [t.get_text() for t in plot_vmr_llm(runs).texts]
++    assert any("llm_only = 60 evaluasi" in t for t in texts)
++
++
+ # ------------------------------------------------------------------------- PDF
+ def test_save_pdf_is_vector(tmp_path: Path, evals: pd.DataFrame) -> None:
+     fig = plot_convergence(convergence_curves(evals), W, REF[W])
+-- 
+2.43.0
+
