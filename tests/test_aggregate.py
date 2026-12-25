@@ -304,3 +304,49 @@ def test_cf_runs_roundtrip_values(tmp_path: Path, space: DesignSpace) -> None:
     a = ev[ev["seed"] == 1].sort_values("iter")
     assert a["valid"].tolist() == [False, False, True, True, False, True]
     assert a["stage"].tolist() == ["llm"] * 3 + ["bo"] * 3
+
+
+# ------------------------------------------------------------------ backend timeloop@<tag>
+def _tl_run(root: Path, space: DesignSpace, seed: int, tag: str) -> Path:
+    """meta.backend = "timeloop", baris evals.csv = "timeloop@<tag>" (seperti runner + M4)."""
+    return write_run(
+        root, space, exp_id="exp1", workload=W, method="random", seed=seed,
+        outs=[v(1e9), bad()], backend=f"timeloop@{tag}", meta_over_backend="timeloop",
+    )  # fmt: skip
+
+
+def test_strict_accepts_timeloop_run_with_tagged_rows(tmp_path: Path, space: DesignSpace) -> None:
+    for seed in (1, 2):
+        _tl_run(tmp_path, space, seed, "abc")
+    res = aggregate(tmp_path, "exp1", strict=True)
+    assert res.issues == [] and len(res.runs) == 2
+    assert set(res.evals["backend"]) == {"timeloop@abc"}
+
+
+def test_strict_rejects_mixed_image_tags_across_runs(tmp_path: Path, space: DesignSpace) -> None:
+    _tl_run(tmp_path, space, 1, "abc")
+    _tl_run(tmp_path, space, 2, "def")
+    with pytest.raises(AggregateError, match="campuran"):
+        aggregate(tmp_path, "exp1", strict=True)
+
+
+def test_strict_rejects_mixed_image_tags_within_run(tmp_path: Path, space: DesignSpace) -> None:
+    run = _tl_run(tmp_path, space, 1, "abc")
+    path = run / "evals.csv"
+    head, first, second = path.read_text().splitlines(keepends=True)
+    path.write_text(head + first + second.replace("timeloop@abc", "timeloop@def"))
+    with pytest.raises(AggregateError, match="campuran"):
+        aggregate(tmp_path, "exp1", strict=True)
+
+
+@pytest.mark.parametrize("row_backend", ["timeloop", "timeloop@", "timeloop@unspecified",
+                                         "timeloopx@abc", "analytical_v2"])  # fmt: skip
+def test_strict_rejects_bad_timeloop_row_backend(
+    tmp_path: Path, space: DesignSpace, row_backend: str
+) -> None:
+    write_run(
+        tmp_path, space, exp_id="exp1", workload=W, method="random", seed=1, outs=[v(1e9)],
+        backend=row_backend, meta_over_backend="timeloop",
+    )  # fmt: skip
+    with pytest.raises(AggregateError, match="backend"):
+        aggregate(tmp_path, "exp1", strict=True)

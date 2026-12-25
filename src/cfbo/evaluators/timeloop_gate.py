@@ -140,7 +140,7 @@ def check_criterion_2_3(
             try:
                 res = ev.evaluate(cfg)
             except TimeloopRunError as exc:
-                problems.append(f"{wid}: kegagalan infrastruktur: {exc}")
+                problems.append(f"{wid} {cfg.config_hash()[:12]}: {str(exc)[-300:]}")
                 continue
             if not res.valid:
                 msg = "; ".join(d.raw_message or d.code for d in res.diagnostics)

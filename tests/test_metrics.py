@@ -260,3 +260,14 @@ def test_real_reference_file_loads() -> None:
     ref = load_reference(Path(__file__).resolve().parents[1] / "results" / "reference_optimum.json")
     assert set(ref) == {"resnet50_conv3x", "bert_ffn"}
     assert all(r.label == "exact" and r.backend == "analytical_v2" for r in ref.values())
+
+
+def test_vmr_llm_counts_only_llm_stage_rows(evals: pd.DataFrame) -> None:
+    df = run_metrics(evals, REF).set_index("run_id")
+    # A: tahap LLM 1 dari 3 valid; B: 0 dari 3 (termasuk fallback_random); C: 3 dari 3
+    assert df.loc[rid("cf_llm_bo", 1), "vmr_llm"] == pytest.approx(1 / 3)
+    assert df.loc[rid("cf_llm_bo", 2), "vmr_llm"] == 0.0
+    assert df.loc[rid("cf_llm_bo", 3), "vmr_llm"] == 1.0
+    assert math.isnan(df.loc[rid("random", 1), "vmr_llm"])  # tanpa tahap LLM: tak terdefinisi
+    s = summarize(run_metrics(evals, REF)).set_index("method")
+    assert s.loc["cf_llm_bo", "vmr_llm_median"] == pytest.approx(1 / 3)

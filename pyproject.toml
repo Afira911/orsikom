@@ -16,7 +16,7 @@ dependencies = [
     "pyyaml",
     "pydantic>=2",
     "matplotlib",
-    "google-genai",
+    "google-genai==3.12.0",
 ]
 
 [project.optional-dependencies]

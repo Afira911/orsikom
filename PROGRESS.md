@@ -369,3 +369,34 @@ Branch `feat/M8-llm-methods` (dari `main` @ e000225). Dikerjakan oleh AI atas pe
 
 **Risiko**
 - Resume setelah iterasi yang sempat `api_error` memanggil API lagi untuk attempt itu; jawabannya bisa berbeda dari jawaban attempt berikutnya yang sudah di-cache. Baris evals.csv yang sudah tertulis tidak terpengaruh.
+## 2026-12-25 — Brief v3.3 · Orang 1 · tindak lanjut M4/M9 dan review M6/M7 — MENUNGGU REVIEW ORANG 2
+
+**Dibuat** (branch `fix/M4-M9-brief-v3.3`, dari `main` setelah PR #16)
+- `analysis/aggregate.py`: `meta.backend=timeloop` diterima dengan baris `timeloop@<tag>`; semua baris diperiksa (bukan hanya baris pertama); tag campuran dalam run atau eksperimen ditolak `--strict`.
+- `evaluators/timeloop.py`: galat worker melempar `TimeloopRunError` (run `aborted`); `CFBO_TIMELOOP_IMAGE_TAG` wajib.
+- `analysis/metrics.py`, `stats.py`, `plots.py`: kolom `vmr_llm`; uji utama RQ1 = `repair_rate` dan `vmr_llm`; `vmr` pindah ke keluarga `RQ1-sekunder`; gambar `vmr_llm.pdf`; kurva konvergensi mulai saat semua run punya titik valid.
+- `docs/timeloop_mapping.md`: asumsi presisi/bandwidth untuk naskah, aturan run paralel, keterbatasan diperbarui.
+- `.gitignore`: `results/<exp_id>/summary.csv` dan `stats.csv` sebelumnya terabaikan; ditambah keluaran lokal Timeloop.
+- Tes lama yang diubah karena perilaku berubah sesuai brief v3.3: galat worker (dulu `TIMELOOP_MAPPING_REJECTED`), gaya garis putus-putus kurva, daftar PDF.
+
+**Belum selesai**
+- Docker/Timeloop sungguhan tidak dijalankan (hanya fixture hasil smoke asli).
+- ID image Timeloop belum dicatat. Isi di sini: tag = ______ · ID = ______ (`docker inspect --format '{{.Image}}' <kontainer>`).
+
+**Perlu keputusan berdua**
+1. "Semua run sudah valid" dibaca per workload atas semua metode dalam satu gambar. Bila satu run tak pernah valid, gambar workload itu tanpa median (alasannya tertulis di gambar).
+2. `llm_only` bertahap LLM di semua 60 evaluasi, jadi `vmr_llm`-nya tidak sebanding dengan cf/nofb (20).
+3. Entri v3.3 sebelumnya masih berjudul "DRAF, menunggu persetujuan" walau PR #16 sudah di-merge.
+
+**Review M6** (dibaca + satu uji): tidak ada temuan yang menghalangi. Catatan kecil: tile sangat besar dari LLM membuat fitur encoder > 1 dan severity sangat besar (uji ekstrem `tm2=10^30`: GP tetap jalan, prediksi log10 EDP ≈ 30,7); penaltinya sesuai rumus brief.
+
+**Review M7** (file milik Orang 2, tidak diubah)
+1. Terbukti: cache membuat 4 percobaan hanya 2 panggilan model (kunci belum memuat iter+attempt, brief §6).
+2. `GeminiClient` belum mengirim thinking level `MEDIUM`, dan meta.json belum mencatatnya.
+3. Untuk M8: optimizer gabungan harus meneruskan `convergence_warnings`, kalau tidak meta mencatat 0.
+
+**Temuan di runner (M5, Orang 2)**
+- Terbukti: `--resume` menerima tag image lain (`abc` lalu `def`) dan run selesai; baru ditolak `aggregate --strict`. Usul: saat resume, bandingkan kolom `backend` baris lama dengan `evaluator.name`.
+
+## 2026-12-25 — Orang 2 · Smoke test Gemini lulus
+`gemini-4-hydrogen`, thinking MEDIUM: parse ok, prompt 1105 token, completion 3310 token, latensi 16,5 dtk. Percobaan sebelumnya kena 503 (server penuh). `google-genai` dikunci ke 3.12.0.

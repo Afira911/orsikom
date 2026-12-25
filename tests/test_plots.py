@@ -43,13 +43,43 @@ def test_convergence_returns_figure_with_one_line_per_method(evals: pd.DataFrame
     assert any(str(x).startswith("random") for x in labels)
 
 
-def test_convergence_line_data_matches_curve_and_blanks_missing(evals: pd.DataFrame) -> None:
-    fig = plot_convergence(convergence_curves(evals), W, None)
-    cf = _line(fig, "cf_llm_bo")
-    y = np.asarray(cf.get_ydata(), dtype=float)
-    np.testing.assert_allclose(y, [10, 9, 9, 8.5, 8.5, 8.5])
-    rnd = np.asarray(_line(fig, "random").get_ydata(), dtype=float)
-    assert np.isnan(rnd).all()  # tak ada run yang punya titik valid → kosong, bukan nol
+def _curves(**n_no_valid: list[int]) -> pd.DataFrame:
+    """Kurva buatan: satu baris per (metode, iterasi), median = 9, 8.5, 8."""
+    return pd.DataFrame(
+        [
+            {
+                "workload": W,
+                "method": m,
+                "iter": i,
+                "n_runs": 3,
+                "n_no_valid": k,
+                "median": med,
+                "q25": med - 0.1,
+                "q75": med + 0.1,
+            }  # fmt: skip
+            for m, counts in n_no_valid.items()
+            for i, k, med in zip((1, 2, 3), counts, (9.0, 8.5, 8.0), strict=True)
+        ]
+    )
+
+
+def _ydata(fig: Figure, label: str) -> np.ndarray:
+    return np.asarray(_line(fig, label).get_ydata(), dtype=float)
+
+
+def test_convergence_starts_when_all_runs_of_all_methods_are_valid() -> None:
+    fig = plot_convergence(_curves(cf_llm_bo=[1, 0, 0], random=[2, 1, 0]), W, None)
+    for method in ("cf_llm_bo", "random"):  # cf sudah lengkap di iter 2, tetap menunggu random
+        np.testing.assert_allclose(_ydata(fig, method), [np.nan, np.nan, 8.0])
+
+
+def test_convergence_without_common_start_draws_no_median_and_says_why(
+    evals: pd.DataFrame,
+) -> None:
+    fig = plot_convergence(convergence_curves(evals), W, None)  # random tak pernah valid
+    assert np.isnan(_ydata(fig, "cf_llm_bo")).all()
+    assert np.isnan(_ydata(fig, "random")).all()
+    assert any("tanpa titik valid" in t.get_text() for t in fig.axes[0].texts)
 
 
 def test_convergence_draws_reference_line_when_given(evals: pd.DataFrame) -> None:
@@ -107,24 +137,3 @@ def test_save_pdf_refuses_non_pdf_suffix(tmp_path: Path, evals: pd.DataFrame) ->
     fig = plot_vmr(run_metrics(evals, None))
     with pytest.raises(ValueError, match="pdf"):
         save_pdf(fig, tmp_path / "x.png")
-
-
-def test_convergence_solid_only_where_all_runs_have_a_valid_point() -> None:
-    curves = pd.DataFrame(
-        {
-            "workload": [W] * 3,
-            "method": ["cf_llm_bo"] * 3,
-            "iter": [1, 2, 3],
-            "n_runs": [3, 3, 3],
-            "n_no_valid": [1, 0, 0],
-            "median": [9.0, 8.5, 8.0],
-            "q25": [9.0, 8.4, 7.9],
-            "q75": [9.0, 8.6, 8.1],
-        }
-    )
-    fig = plot_convergence(curves, W, None)
-    solid = np.asarray(_line(fig, "_cf_llm_bo_penuh").get_ydata(), dtype=float)
-    np.testing.assert_allclose(solid, [np.nan, 8.5, 8.0])
-    full = np.asarray(_line(fig, "cf_llm_bo").get_ydata(), dtype=float)
-    np.testing.assert_allclose(full, [9.0, 8.5, 8.0])
-    assert _line(fig, "cf_llm_bo").get_linestyle() == ":"

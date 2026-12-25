@@ -123,6 +123,7 @@ def write_run(
     backend: str = BACKEND,
     status: str = "completed",
     budget: int | None = None,
+    meta_over_backend: str | None = None,
     **meta_over: Any,
 ) -> Path:
     """Tulis satu run lengkap di root/<exp>/<workload>/<method>/seed_<n>; kembalikan foldernya."""
@@ -132,7 +133,7 @@ def write_run(
     kw: dict[str, Any] = {
         "budget": budget if budget is not None else n,
         "n_evals_done": n,
-        "backend": backend,
+        "backend": meta_over_backend or backend,
         "status": status,
         "fallback_count": fallbacks,
         "finished_utc": "2026-12-20T00:10:00Z" if status == "completed" else None,
