@@ -346,3 +346,6 @@ Branch `feat/M9-analisis`. M9 dikerjakan lebih dulu karena M4 (Orang 1) dan M6 (
 - Brief + CLAUDE.md, `BRIEF_VERSION`, dan tiga YAML eksperimen: model `gemini-4-hydrogen`, backend `timeloop`, uji utama RQ1 (repair rate, VMR tahap LLM), cache per run.
 - Belum diimplementasikan: perbaikan M4/M9, M8 (cache, thinking level). Jangan jalankan sanity/pilot sebelum itu.
 - Temuan: dengan `CachingClient`, 4 percobaan di llm_log hanya menghasilkan 2 panggilan model (prompt retry berulang terkena cache).
+
+## 2026-12-25 — Orang 2 · Smoke test Gemini lulus
+`gemini-4-hydrogen`, thinking MEDIUM: parse ok, prompt 1105 token, completion 3310 token, latensi 16,5 dtk. Percobaan sebelumnya kena 503 (server penuh). `google-genai` dikunci ke 3.12.0.
