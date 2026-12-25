@@ -381,7 +381,7 @@ Branch `feat/M8-llm-methods` (dari `main` @ e000225). Dikerjakan oleh AI atas pe
 
 **Belum selesai**
 - Docker/Timeloop sungguhan tidak dijalankan (hanya fixture hasil smoke asli).
-- ID image Timeloop belum dicatat. Isi di sini: tag = ______ · ID = ______ (`docker inspect --format '{{.Image}}' <kontainer>`).
+- ID image Timeloop: tag = latest-amd64-4cf9fa1b52a9 · ID = sha256:4cf9fa1b52a90eee67c6585872fc47e90e83c2ca8e067244e4d1f4ca84e8dce8 (timeloopaccelergy/timeloop-accelergy-pytorch).
 
 **Perlu keputusan berdua**
 1. "Semua run sudah valid" dibaca per workload atas semua metode dalam satu gambar. Bila satu run tak pernah valid, gambar workload itu tanpa median (alasannya tertulis di gambar).
