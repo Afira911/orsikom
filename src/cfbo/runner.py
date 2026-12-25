@@ -44,6 +44,7 @@ from cfbo.store import (
 MethodName = Literal["random", "vanilla_gp_bo", "llm_only", "llm_bo_nofb", "cf_llm_bo"]
 Backend = Literal["analytical_v2", "timeloop"]
 Provider = Literal["gemini", "scripted"]
+ThinkingLevel = Literal["LOW", "MEDIUM", "HIGH", "XHIGH"]
 
 _ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _WORKLOAD_ID_RE = re.compile(r"[A-Za-z0-9_-]+")
@@ -75,6 +76,7 @@ class LlmSettings(_Frozen):
     provider: Provider
     model: str = Field(min_length=1)
     temperature: float = Field(ge=0)
+    thinking_level: ThinkingLevel
 
 
 class GpSettings(_Frozen):
@@ -367,6 +369,7 @@ def _new_meta(
         "backend_version": str(version) if version is not None else None,
         "llm_model": spec.llm.model if spec.llm else None,
         "temperature": spec.llm.temperature if spec.llm else None,
+        "thinking_level": spec.llm.thinking_level if spec.llm else None,
         "pool_size": spec.gp.pool_size if spec.gp else None,
         "penalty_lambda": spec.gp.penalty_lambda if spec.gp else None,
         "ei_xi": spec.gp.ei_xi if spec.gp else None,

@@ -21,7 +21,7 @@ ARGS = ["--model", "gemini-req", "--configs-dir", str(REPO / "configs")]
 
 
 def _factory(client: Any):
-    return lambda model, environ: client
+    return lambda model, thinking_level, environ: client
 
 
 def test_success_reports_model_tokens_latency_and_parse(capsys: pytest.CaptureFixture[str]) -> None:
@@ -57,7 +57,7 @@ def test_api_error_exits_1_and_never_prints_the_key(capsys: pytest.CaptureFixtur
     leaky = errors.ClientError(
         404, {"error": {"message": f"model not found (key {SECRET})", "status": "NOT_FOUND"}}
     )
-    factory = lambda model, environ: GeminiClient(  # noqa: E731
+    factory = lambda model, thinking_level, environ: GeminiClient(  # noqa: E731
         model, environ=environ, sdk_client=FakeSdk(leaky)
     )
     assert main(ARGS, client_factory=factory, environ={"GEMINI_API_KEY": SECRET}) == 1

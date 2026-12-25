@@ -93,7 +93,7 @@ def test_main_aggregate_strict_failure_exit_1(
     cfg.write_text(
         "exp_id: exp1\nbackend: analytical_v2\nmethods: [random, cf_llm_bo]\n"
         f"workloads: [{W}]\nseeds: [1, 2, 3]\nbudget: 6\nn_llm: 3\nvanilla_n_init: 3\n"
-        "llm: {provider: scripted, model: m, temperature: 0.7}\n"
+        "llm: {provider: scripted, model: m, temperature: 0.7, thinking_level: MEDIUM}\n"
         "gp: {pool_size: 100, ei_xi: 0.01, penalty_lambda: 1.5}\n"
     )
     code = main(

@@ -210,6 +210,7 @@ class GeminiClient:
         *,
         api_key: str | None = None,
         environ: Mapping[str, str] | None = None,
+        thinking_level: str = "MEDIUM",
         timeout_s: float = 60.0,
         sdk_client: Any = None,
         clock: Callable[[], float] = time.perf_counter,
@@ -222,6 +223,7 @@ class GeminiClient:
                 f"lingkungan {KEY_ENV} (jangan taruh di berkas proyek)"
             )
         self.model = model
+        self.thinking_level = thinking_level
         self._key = key
         self._timeout_ms = int(timeout_s * 1000)
         self._sdk: Any = sdk_client
@@ -252,6 +254,7 @@ class GeminiClient:
 
         config = types.GenerateContentConfig(
             temperature=temperature,
+            thinking_config=types.ThinkingConfig(thinking_level=self.thinking_level),
             http_options=types.HttpOptions(timeout=self._timeout_ms),
         )
         sdk = self._client()

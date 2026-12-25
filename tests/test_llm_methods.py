@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from google.genai import types
 
 from cfbo.contracts import Workload
 from cfbo.llm.client import (
     CachingClient,
+    GeminiClient,
     ResponseCache,
     ScriptedClient,
     ScriptedSanityClient,
@@ -20,7 +23,7 @@ from cfbo.store import RunStore
 from tests.fakes import FakeEvaluator
 from tests.llm_helpers import INVALID_JSON, VALID_JSON
 
-LLM = LlmSettings(provider="scripted", model="scripted", temperature=0.7)
+LLM = LlmSettings(provider="scripted", model="scripted", temperature=0.7, thinking_level="MEDIUM")
 GP = GpSettings(pool_size=50, ei_xi=0.01, penalty_lambda=1.5)
 ANSWERS = [*INVALID_JSON[:3], *VALID_JSON[:5]]
 
@@ -118,3 +121,30 @@ def test_every_logged_attempt_is_a_model_call_and_cache_is_per_run(resnet, arch,
     assert len(store.read_llm_log()) == 4
     assert len(inner.calls) == 4
     assert len(list((run_dir / "llm_cache").glob("*.json"))) == 4
+
+
+def test_thinking_level_is_sent_to_gemini() -> None:
+    sent = []
+
+    def generate(**kw):
+        sent.append(kw["config"])
+        return types.GenerateContentResponse(
+            candidates=[types.Candidate(content=types.Content(parts=[types.Part(text="x")]))]
+        )
+
+    sdk = SimpleNamespace(models=SimpleNamespace(generate_content=generate))
+    GeminiClient("m", api_key="k", sdk_client=sdk, thinking_level="MEDIUM").complete("p", 0.7)
+    assert sent[0].thinking_config.thinking_level == types.ThinkingLevel.MEDIUM
+
+
+def test_meta_records_thinking_level(resnet, arch, tmp_path) -> None:
+    llm_meta = _go(_spec("llm_only", resnet, arch), tmp_path, ScriptedClient(ANSWERS)).read_meta()
+    assert llm_meta["thinking_level"] == "MEDIUM"
+    rnd = _spec("random", resnet, arch, llm=None, gp=None, n_llm=None)
+    assert _go(rnd, tmp_path, None).read_meta()["thinking_level"] is None
+
+
+def test_thinking_level_changes_config_hash(resnet, arch) -> None:
+    high = LLM.model_copy(update={"thinking_level": "HIGH"})
+    a, b = _spec("cf_llm_bo", resnet, arch), _spec("cf_llm_bo", resnet, arch, llm=high)
+    assert a.spec_hash() != b.spec_hash()

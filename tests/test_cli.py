@@ -34,7 +34,12 @@ def _cfg_dict(**over: Any) -> dict[str, Any]:
         "budget": 8,
         "n_llm": 3,
         "vanilla_n_init": 5,
-        "llm": {"provider": "gemini", "model": "gemini-3.5-flash", "temperature": 0.7},
+        "llm": {
+            "provider": "gemini",
+            "model": "gemini-3.5-flash",
+            "temperature": 0.7,
+            "thinking_level": "MEDIUM",
+        },
         "gp": {"pool_size": 2000, "ei_xi": 0.01, "penalty_lambda": 1.5},
     }
     base.update(over)
@@ -110,8 +115,22 @@ def test_experiment_config_every_key_required(key: str) -> None:
         {"exp_id": "../evil"},
         {"exp_id": ""},
         {"exp_id": "a/b"},
-        {"llm": {"provider": "openai", "model": "m", "temperature": 0.7}},
-        {"llm": {"provider": "gemini", "model": "m", "temperature": -1}},
+        {
+            "llm": {
+                "provider": "openai",
+                "model": "m",
+                "temperature": 0.7,
+                "thinking_level": "MEDIUM",
+            }
+        },
+        {
+            "llm": {
+                "provider": "gemini",
+                "model": "m",
+                "temperature": -1,
+                "thinking_level": "MEDIUM",
+            }
+        },
         {"gp": {"pool_size": 0, "ei_xi": 0.01, "penalty_lambda": 1.5}},
         {"gp": {"pool_size": 2000, "ei_xi": -0.1, "penalty_lambda": 1.5}},
         {"gp": {"pool_size": 2000, "ei_xi": 0.01, "penalty_lambda": 0}},

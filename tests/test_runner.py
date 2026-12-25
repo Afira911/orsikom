@@ -193,7 +193,7 @@ def test_meta_records_llm_and_gp_settings_when_given(make_spec, tmp_path: Path) 
     spec = make_spec(
         budget=4,
         n_llm=2,
-        llm=LlmSettings(provider="scripted", model="m", temperature=0.7),
+        llm=LlmSettings(provider="scripted", model="m", temperature=0.7, thinking_level="MEDIUM"),
         gp=GpSettings(pool_size=2000, ei_xi=0.01, penalty_lambda=1.5),
     )
     _go(spec, tmp_path)

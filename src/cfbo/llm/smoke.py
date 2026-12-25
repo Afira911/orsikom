@@ -22,11 +22,11 @@ from cfbo.llm.prompts import build_prompt
 from cfbo.runner import ConfigError, load_arch, load_experiment, load_workload
 from cfbo.space import DesignSpace
 
-ClientFactory = Callable[[str, Mapping[str, str]], LLMClient]
+ClientFactory = Callable[[str, str, Mapping[str, str]], LLMClient]
 
 
-def _default_factory(model: str, environ: Mapping[str, str]) -> LLMClient:
-    return GeminiClient(model, environ=environ)
+def _default_factory(model: str, thinking_level: str, environ: Mapping[str, str]) -> LLMClient:
+    return GeminiClient(model, thinking_level=thinking_level, environ=environ)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -59,15 +59,13 @@ def main(
     try:
         arch = load_arch(args.configs_dir / "arch.yaml")
         workload = load_workload(args.configs_dir, args.workload)
-        model = (
-            args.model
-            or load_experiment(args.configs_dir / "experiments" / "sanity.yaml").llm.model
-        )
+        llm = load_experiment(args.configs_dir / "experiments" / "sanity.yaml").llm
+        model = args.model or llm.model
     except ConfigError as exc:
         _err(str(exc))
         return 2
     try:
-        client = (client_factory or _default_factory)(model, env)
+        client = (client_factory or _default_factory)(model, llm.thinking_level, env)
     except LLMConfigError as exc:
         _err(str(exc))
         return 2
@@ -82,6 +80,7 @@ def main(
 
     out: Any = sys.stdout
     out.write(f"model diminta   : {model}\nmodel menjawab  : {resp.model}\n")
+    out.write(f"thinking level  : {llm.thinking_level}\n")
     if resp.model != model:
         out.write(
             f"PERINGATAN: model yang menjawab ({resp.model}) berbeda dari yang diminta ({model}); "

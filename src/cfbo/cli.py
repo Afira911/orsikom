@@ -85,7 +85,8 @@ def build_llm_client(spec: RunSpec, space: DesignSpace, run_dir: Path) -> LLMCli
         return None
     if spec.llm.provider == "scripted":
         return ScriptedSanityClient(space)
-    return CachingClient(GeminiClient(spec.llm.model), ResponseCache(run_dir / "llm_cache"))
+    gemini = GeminiClient(spec.llm.model, thinking_level=spec.llm.thinking_level)
+    return CachingClient(gemini, ResponseCache(run_dir / "llm_cache"))
 
 
 def build_parser() -> argparse.ArgumentParser:

@@ -88,6 +88,7 @@ def _meta(**over: Any) -> dict[str, Any]:
         "backend_version": None,
         "llm_model": None,
         "temperature": None,
+        "thinking_level": None,
         "pool_size": None,
         "penalty_lambda": None,
         "ei_xi": None,
