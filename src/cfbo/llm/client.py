@@ -25,7 +25,10 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from cfbo.contracts import LLMResponse
+from cfbo.space import DesignSpace
 
 KEY_ENV = "GEMINI_API_KEY"
 
@@ -90,6 +93,27 @@ class ScriptedClient:
             prompt_tokens=len(prompt.split()),
             completion_tokens=len(item.split()),
             latency_s=0.0,
+        )
+
+
+class ScriptedSanityClient:
+    """Klien berskrip untuk `cfbo sanity` tanpa API: config acak yang ditentukan oleh prompt.
+
+    Tidak punya keadaan, sehingga resume menghasilkan jawaban yang sama. Bukan LLM; hasilnya
+    hanya menguji pipa.
+    """
+
+    is_scripted = True
+    model = "scripted"
+
+    def __init__(self, space: DesignSpace) -> None:
+        self._space = space
+
+    def complete(self, prompt: str, temperature: float) -> LLMResponse:
+        seed = int.from_bytes(hashlib.sha256(prompt.encode("utf-8")).digest()[:8], "big")
+        text = self._space.sample(np.random.default_rng(seed)).to_json()
+        return LLMResponse(
+            text=text, model=self.model, prompt_tokens=None, completion_tokens=None, latency_s=0.0
         )
 
 

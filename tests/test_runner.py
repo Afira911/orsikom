@@ -135,12 +135,9 @@ def test_spec_hash_stable_and_sensitive(make_spec, bert: Workload, arch: Any) ->
     assert len(hashes) == len(others) + 1
 
 
-def test_build_optimizer_random_and_unimplemented(make_spec, resnet: Workload, arch: Any) -> None:
+def test_build_optimizer_random(make_spec, resnet: Workload, arch: Any) -> None:
     space = DesignSpace(resnet, arch)
     assert isinstance(build_optimizer(make_spec(), space), RandomSearch)
-    for method in ("llm_only", "llm_bo_nofb", "cf_llm_bo"):
-        with pytest.raises(NotImplementedError, match=method):
-            build_optimizer(make_spec(method=method), space)
 
 
 # ------------------------------------------------------------------------ run normal

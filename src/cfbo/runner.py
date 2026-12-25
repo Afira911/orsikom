@@ -18,7 +18,7 @@ import platform
 import re
 import subprocess
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -28,9 +28,10 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from cfbo import BRIEF_VERSION
-from cfbo.contracts import ArchSpec, Evaluator, Optimizer, RunState, Workload
+from cfbo.contracts import ArchSpec, Evaluator, LLMClient, Optimizer, RunState, Workload
 from cfbo.optimizers.base import METHOD_IDS
 from cfbo.optimizers.gp_bo import VanillaGPBO
+from cfbo.optimizers.llm_methods import USES_DIAGNOSIS, build_llm_method
 from cfbo.optimizers.random_search import RandomSearch
 from cfbo.space import DesignSpace
 from cfbo.store import (
@@ -143,26 +144,34 @@ _FACTORIES: dict[str, Callable[[RunSpec, DesignSpace], Optimizer]] = {
     "random": _build_random,
     "vanilla_gp_bo": _build_vanilla,
 }
-_PENDING = {
-    "llm_only": "M7-M8",
-    "llm_bo_nofb": "M7-M8",
-    "cf_llm_bo": "M7-M8",
-}
 
 
-def unimplemented_methods(methods: Sequence[str]) -> list[str]:
-    """Metode dalam `methods` yang belum punya optimizer (urutan masukan dipertahankan)."""
-    return [m for m in methods if m not in _FACTORIES]
+def _build_llm(spec: RunSpec, space: DesignSpace, client: LLMClient | None) -> Optimizer:
+    if spec.llm is None or spec.n_llm is None:
+        raise ValueError(f"{spec.method} memerlukan pengaturan llm dan n_llm")
+    if client is None:
+        raise ValueError(f"{spec.method} memerlukan klien LLM")
+    gp = spec.gp
+    return build_llm_method(
+        spec.method,
+        space,
+        client,
+        run_id=spec.run_id,
+        seed=spec.seed,
+        temperature=spec.llm.temperature,
+        n_llm=spec.n_llm,
+        budget=spec.budget,
+        gp_settings=None if gp is None else (gp.pool_size, gp.ei_xi, gp.penalty_lambda),
+    )
 
 
-def build_optimizer(spec: RunSpec, space: DesignSpace) -> Optimizer:
-    """Optimizer untuk `spec.method`. Metode yang belum dibuat gagal keras, bukan diganti acak."""
-    factory = _FACTORIES.get(spec.method)
-    if factory is None:
-        raise NotImplementedError(
-            f"metode {spec.method!r} belum diimplementasikan ({_PENDING.get(spec.method, '?')})"
-        )
-    return factory(spec, space)
+def build_optimizer(
+    spec: RunSpec, space: DesignSpace, client: LLMClient | None = None
+) -> Optimizer:
+    """Optimizer untuk `spec.method`; metode LLM memerlukan `client`."""
+    if spec.method in USES_DIAGNOSIS:
+        return _build_llm(spec, space, client)
+    return _FACTORIES[spec.method](spec, space)
 
 
 # ----------------------------------------------------------------------- konfigurasi
@@ -474,6 +483,10 @@ def run_one(
         store.create(meta)
         n_done = 0
         resumed_from = 0
+
+    bind_log = getattr(optimizer, "bind_log", None)
+    if bind_log is not None:
+        bind_log(store.append_llm_log)
 
     try:
         for it in range(n_done + 1, spec.budget + 1):

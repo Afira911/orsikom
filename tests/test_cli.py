@@ -264,11 +264,14 @@ def test_cli_resume_equals_uninterrupted_run(tmp_path: Path) -> None:
     assert strip(a) == strip(b)
 
 
-def test_cli_unimplemented_method_fails_before_creating_anything(tmp_path: Path, capsys) -> None:
+def test_cli_missing_api_key_fails_before_creating_anything(
+    tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     cfg = _write(tmp_path, _cfg_dict(methods=["random", "cf_llm_bo"]))
     results = tmp_path / "results"
     assert _run(_base_args("sanity", cfg, results)) == 2
-    assert "cf_llm_bo" in capsys.readouterr().err
+    assert "GEMINI_API_KEY" in capsys.readouterr().err
     assert not results.exists()
 
 
@@ -443,11 +446,13 @@ def test_ref_optimum_missing_arch_is_usage_error(tmp_path: Path, capsys) -> None
     assert "arch.yaml" in capsys.readouterr().err
 
 
-def test_vanilla_gp_bo_is_no_longer_reported_as_unimplemented() -> None:
-    from cfbo.runner import unimplemented_methods
-
-    assert unimplemented_methods(["random", "vanilla_gp_bo"]) == []
-    assert unimplemented_methods(ALL_METHODS) == ["llm_only", "llm_bo_nofb", "cf_llm_bo"]
+def test_cli_sanity_scripted_runs_all_five_methods(tmp_path: Path) -> None:
+    data = _cfg_dict(methods=ALL_METHODS, budget=6, n_llm=3, vanilla_n_init=3)
+    data["llm"]["provider"] = "scripted"
+    cfg = _write(tmp_path, data)
+    results = tmp_path / "results"
+    assert _run(_base_args("sanity", cfg, results)) == 0
+    assert len(list(results.glob("t1/*/*/seed_42/meta.json"))) == 5
 
 
 @pytest.mark.usefixtures("windows_newlines")

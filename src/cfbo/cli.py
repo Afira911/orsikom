@@ -23,8 +23,16 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from cfbo import BRIEF_VERSION
-from cfbo.contracts import ArchSpec, Evaluator, Workload
+from cfbo.contracts import ArchSpec, Evaluator, LLMClient, Workload
 from cfbo.evaluators.reference import find_optimum, optimum_record, verify_optimum
+from cfbo.llm.client import (
+    CachingClient,
+    GeminiClient,
+    LLMConfigError,
+    ResponseCache,
+    ScriptedSanityClient,
+)
+from cfbo.optimizers.llm_methods import USES_DIAGNOSIS
 from cfbo.runner import (
     ConfigError,
     GitInfo,
@@ -38,7 +46,6 @@ from cfbo.runner import (
     run_dir_for,
     run_one,
     specs_for,
-    unimplemented_methods,
 )
 from cfbo.space import DesignSpace
 from cfbo.store import RunStore
@@ -70,6 +77,15 @@ def default_evaluator_factory(backend: str, workload: Workload, arch: ArchSpec) 
             raise RuntimeError("backend timeloop belum tersedia (M4 belum selesai)") from exc
         return TimeloopEvaluator(workload, arch)  # type: ignore[no-any-return]
     raise RuntimeError(f"backend tidak dikenal: {backend!r}")
+
+
+def build_llm_client(spec: RunSpec, space: DesignSpace, run_dir: Path) -> LLMClient | None:
+    """Klien LLM satu run (None untuk metode tanpa LLM); cache respons di `<run>/llm_cache/`."""
+    if spec.method not in USES_DIAGNOSIS or spec.llm is None:
+        return None
+    if spec.llm.provider == "scripted":
+        return ScriptedSanityClient(space)
+    return CachingClient(GeminiClient(spec.llm.model), ResponseCache(run_dir / "llm_cache"))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -114,9 +130,11 @@ def _run_experiment(args: argparse.Namespace, factory: EvaluatorFactory) -> int:
         return _err(str(exc))
     if args.command in ("pilot", "full") and exp.llm.provider == "scripted":
         return _err(f"provider 'scripted' ditolak di {args.command} (brief §6); pakai 'gemini'")
-    missing = unimplemented_methods(exp.methods)
-    if missing:
-        return _err(f"metode belum diimplementasikan: {', '.join(missing)}")
+    if exp.llm.provider == "gemini" and any(m in USES_DIAGNOSIS for m in exp.methods):
+        try:
+            GeminiClient(exp.llm.model)  # gagal sebelum ada berkas bila kunci belum diatur
+        except LLMConfigError as exc:
+            return _err(str(exc))
     try:
         arch = load_arch(args.configs_dir / "arch.yaml")
         workloads = {w: load_workload(args.configs_dir, w) for w in exp.workloads}
@@ -147,7 +165,11 @@ def _run_grid(
         try:
             outcome = run_one(
                 spec,
-                optimizer=build_optimizer(spec, space),
+                optimizer=build_optimizer(
+                    spec,
+                    space,
+                    build_llm_client(spec, space, run_dir_for(args.results_dir, spec)),
+                ),
                 evaluator=evaluators[spec.workload.id],
                 results_dir=args.results_dir,
                 resume=args.resume,
