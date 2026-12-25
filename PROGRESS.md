@@ -1,8 +1,82 @@
-# PROGRESS
+# PROGRESS — CF-LLM-BO (repo `orsikom`)
+
+_Dirapikan 2026-12-25 saat masuk M10 · Brief v3.3. Aturan: bagian 1–7 adalah ringkasan terkini (siapa pun yang mengubah statusnya memperbaruinya); catatan sesi baru ditambahkan di bagian Arsip paling bawah dan tidak menimpa isi lama._
+
+## 1. Status milestone
+| M | Pemilik | Status |
+|---|---|---|
+| M0–M3, M5, M6, M9 | O1/O2 | Selesai, merged |
+| M4 gerbang Timeloop | O1 | Selesai, merged (PR #13, #17). Gerbang LULUS (`docs/timeloop_gate_report.md`), putusan **backend = timeloop** |
+| M7 klien LLM, prompt, agen | O2 | Selesai, merged (PR #15). Smoke test Gemini asli lulus |
+| M8 `llm_only`, `llm_bo_nofb`, `cf_llm_bo` | O2 | Selesai, merged (PR #18). Diuji dengan klien scripted dan `analytical_v2`, **belum** dengan Timeloop/Gemini penuh |
+| M10 integrasi, sanity, pilot | berdua | **Sedang berjalan** (checklist di §4) |
+| M11 full benchmark | berdua | Menunggu gerbang pilot |
+| M12 naskah | berdua | Bab 1–3 belum disinkronkan dengan kode (§6) |
+
+Kondisi kode terakhir diperiksa (2026-12-25, `main` @ 7e02d39): `ruff check` bersih, `pytest -q` 724 lulus.
+
+## 2. Konfigurasi run saat ini
+- Backend: `timeloop` (di `sanity.yaml`, `pilot.yaml`, `full.yaml`). Evaluasi ±4 dtk/config.
+- Image Timeloop: `timeloopaccelergy/timeloop-accelergy-pytorch` · tag `latest-amd64-4cf9fa1b52a9` · ID `sha256:4cf9fa1b52a90eee67c6585872fc47e90e83c2ca8e067244e4d1f4ca84e8dce8` (`CFBO_TIMELOOP_IMAGE_TAG` wajib; image ini berbeda dari yang disebut brief awal, jadi naskah harus menyebut image ini).
+- LLM: `gemini-4-hydrogen`, `thinking_level: MEDIUM` (temperature diabaikan model), `google-genai` 3.12.0. Model dikunci resmi setelah pilot.
+- Seeds pilot 42, 123; full 10 seed (brief §7). Scripted client ditolak di pilot/full.
+
+## 3. Keputusan
+**Final (v3.2/v3.3):** diagnosis FACTORS dan definisi "di luar domain" = `options_ok`; alur bersama `CheckedEvaluator`; model `gemini-4-hydrogen`; backend `timeloop`; uji utama RQ1 = repair rate dan VMR tahap LLM; cache LLM per run dan per percobaan; kunci `thinking_level` di YAML dan meta.json (kontrak §7, disetujui Orang 2).
+**Gerbang 0:** Orang 2 menyetujui semua butir (dilaporkan 2026-12-25). Persetujuan Orang 1: [ ] belum dicatat.
+**Terbuka (putuskan sebelum pilot, lalu catat di brief §10 dan naikkan `BRIEF_VERSION` di PR yang sama):**
+1. Kurva konvergensi: aturan v3.3 = gambar satu workload tanpa median bila ada satu run (metode apa pun) yang tak pernah valid. Usul Orang 2: hanya **metode** yang punya run tak pernah valid yang tak digambar mediannya; metode lain tetap digambar dan metode yang dihilangkan disebut di gambar. Menunggu keputusan Orang 1; butuh patch `plots.py` + tes.
+2. `vmr_llm` untuk `llm_only` mencakup 60 evaluasi (cf/nofb 20): disepakati dengan syarat caption menyebut "`llm_only` = 60 evaluasi". Caption belum diimplementasikan.
+
+## 4. Checklist M10 (brief §8)
+- [x] CI/lint/tes hijau di `main` (724 tes)
+- [x] Smoke test Gemini asli lulus; `google-genai` dikunci
+- [x] ID image Timeloop tercatat (§2)
+- [ ] Gerbang Timeloop diulang dengan evaluator v3.3 (`python scripts/timeloop_gate.py --criterion-1 yes`)
+- [ ] `cfbo sanity` dengan Timeloop, lalu `cfbo aggregate --strict` (belum pernah dijalankan pada run Timeloop asli)
+- [ ] `cfbo sanity` dengan Gemini asli (n_llm=3)
+- [ ] Audit independen: 5 baris acak dihitung ulang lewat skrip terpisah
+- [ ] Periksa manual 10 respons repair (tabel: iter, diagnosis, config sebelum, sesudah, hasil)
+- [ ] Keputusan terbuka §3 dicatat
+- [ ] `cfbo pilot` 20 run: `completed`, 0 `aborted`; fallback ≤5% per run; semua lolos `aggregate --strict`
+- [ ] Laporan pilot: VMR, repair rate dengan vs tanpa diagnosis, best EDP, % fallback, token, biaya, waktu, apakah tahap BO memperbaiki tahap LLM per run
+- [ ] Model LLM dikunci; tag `pilot-1`
+
+## 5. Temuan terbuka dan utang teknis
+| # | Temuan | Pemilik |
+|---|---|---|
+| 1 | `--resume` menerima tag image berbeda (baru ditolak `aggregate --strict`). Usul: bandingkan kolom `backend` baris lama dengan `evaluator.name` saat resume | Orang 2 |
+| 2 | Resume setelah iterasi `api_error` memanggil API lagi untuk attempt itu; jawabannya bisa berbeda dari yang sudah di-cache | Orang 2 (risiko diterima) |
+| 3 | Pesan penolakan asli Timeloop belum pernah teramati; semua galat worker membatalkan run (`aborted`) | Orang 1 |
+| 4 | Run Timeloop paralel butuh satu kontainer, folder bersama, dan salinan `timeloop_worker.py` per proses (`docs/timeloop_mapping.md`) | Orang 1 |
+| 5 | Optimum referensi dan metrik gap hanya berlaku untuk `analytical_v2`; di run Timeloop gap kosong | — |
+| 6 | Tile sangat besar dari LLM membuat fitur encoder >1 dan severity sangat besar (GP tetap jalan; penalti sesuai rumus) | catatan |
+
+## 6. Catatan untuk naskah
+- Backend `timeloop` bersifat hibrida: koreksi presisi 1/1/4 B dan batas bandwidth dihitung di host; area dari rumus Python `ConstraintChecker`. Tulis ini jelas (asumsi ada di `docs/timeloop_mapping.md`), jangan "Timeloop + Accelergy murni". Koefisien `arch.yaml` adalah asumsi model.
+- Diagnosis berasal dari `ConstraintChecker`, bukan "diekstrak dari log Timeloop".
+- Hasil antar-backend tidak sebanding: hanya peringkat yang layak dibandingkan (ERT Timeloop ≠ koefisien `arch.yaml`).
+- `llm_only` = 60 evaluasi tahap LLM; cf/nofb = 20 (caption gambar VMR).
+- Bab 1–3 masih memuat rasio 18/42, `heuristic_sim`, 10 parameter, dan klaim "log Timeloop"; sinkronkan setelah pilot (brief §9). Judul ≤10 kata tanpa akronim; cek komposisi referensi jurnal.
+
+## 7. Estimasi waktu dan biaya (kasar, dari satu panggilan smoke dan ±4 dtk/config)
+Smoke: 3.310 token keluaran (termasuk pikiran) dan 16,5 dtk per panggilan; prompt tumbuh sepanjang run, jadi angka sebenarnya lebih besar. Bila semua berurutan:
+| | Panggilan LLM | Token keluaran | Waktu LLM | Config Timeloop | Waktu Timeloop |
+|---|---|---|---|---|---|
+| Pilot (20 run) | ±400 | ±1,3 juta | ±1,8 jam | 1.200 | ±1,3 jam |
+| Full (100 run) | ±2.000 | ±6,6 juta | ±9 jam | 6.000 | ±6,7 jam |
+Belum termasuk retry. Pecah per workload atau jalankan paralel (lihat §5 #4).
+
+---
+
+# Arsip catatan sesi (kronologis)
 
 Catatan kemajuan per sesi. Tambahkan di bawah; jangan menimpa isi lama.
 
-## 2026-12-19 — Brief v3.0 · Orang 1 · M0 Bootstrap
+> Perapian 2026-12-25: urutan disusun menurut tanggal commit git, judul diseragamkan dengan status akhir, isi catatan tidak diubah.
+> Bagian "Belum selesai", "Risiko", dan "Perlu keputusan" di arsip menggambarkan keadaan saat catatan ditulis; keadaan terkini hanya di bagian atas file ini.
+
+## 2026-12-19 — Brief v3.0 · Orang 1 · M0 Bootstrap — MERGED
 
 **Diubah/dibuat**
 - `pyproject.toml` (paket `cfbo`, src-layout, deps dan dev sesuai M0, script `cfbo = cfbo.cli:main`, konfigurasi pytest `pythonpath=["src"]` dan ruff)
@@ -29,7 +103,7 @@ Catatan kemajuan per sesi. Tambahkan di bawah; jangan menimpa isi lama.
 3. Settings → Branches → protect `main`: require PR, 1 approval, require status check `test` hijau, larang push langsung.
 4. Mulai tiap milestone dari branch `feat/M<n>-<topik>`.
 
-## 2026-12-19 — Brief v3.0 · Orang 1 (penulis) · M1 Kontrak — MENUNGGU REVIEW ORANG 2
+## 2026-12-19 — Brief v3.0 · Orang 1 · M1 Kontrak — MERGED (PR #1)
 
 **Diubah/dibuat**
 - `src/cfbo/contracts.py`: `DesignConfig`, `Workload`, `ArchSpec` (+ `PrecisionBytes`, `AreaSpec`, `AnalyticalSpec`), `Diagnostic`, `EvalResult`, `Proposal`, `RunState` (+ `Step`), `LLMResponse`, protocol `Evaluator`/`LLMClient`/`Optimizer`, fungsi `violation_severity`
@@ -58,7 +132,7 @@ Catatan kemajuan per sesi. Tambahkan di bawah; jangan menimpa isi lama.
 
 _Pembaruan: M1 sudah merged ke `main` (PR #1, merge commit 0be97bd)._
 
-## 2026-12-19 — Brief v3.0 · Orang 1 · M2 Ruang + kendala — MENUNGGU REVIEW
+## 2026-12-19 — Brief v3.0 · Orang 1 · M2 Ruang + kendala — MERGED (PR #2)
 
 **Diubah/dibuat** (branch `feat/M2-ruang-kendala`, dari `main` @ 0be97bd)
 - `src/cfbo/space.py`: `DesignSpace` (`sample`, `candidates(n, rng, exclude)`, `contains`, `encode → (n,16)`, `describe`, `size`, `pairs`) + fungsi bantu `divisors`, `factor_pairs`, `count_factor_pairs`
@@ -90,7 +164,7 @@ _Pembaruan: M1 sudah merged ke `main` (PR #1, merge commit 0be97bd)._
 **Risiko**
 - Keputusan #1 memengaruhi desain eksperimen (diagnosis faktor tak terlihat oleh LLM); sebaiknya diputuskan sebelum pilot.
 
-## 2026-12-19 — Brief v3.0 · Orang 2 · M5 Store + runner + random + CLI — MENUNGGU REVIEW ORANG 1
+## 2026-12-19 — Brief v3.0 · Orang 2 · M5 Store + runner + random + CLI — MERGED (PR #3)
 
 **Diubah/dibuat** (branch `feat/M5-store-runner`, dari `main` @ 7839ef2)
 - `src/cfbo/store.py`: `EVAL_COLUMNS`/`LLM_LOG_KEYS`/`META_KEYS`, `RunStore` (evals.csv ditulis per baris dengan flush+fsync; meta.json atomik via tmp+fsync+rename; llm_log.jsonl), `format_eval_row`/`parse_eval_row`, validator `validate_eval_row`/`validate_evals_rows`/`validate_meta`/`validate_llm_log_entry` (untuk dipakai juga oleh `aggregate --strict`, M9)
@@ -124,7 +198,7 @@ _Pembaruan: M1 sudah merged ke `main` (PR #1, merge commit 0be97bd)._
 - `tests/test_constraints.py` (Orang 1) gagal `ruff format --check`; tidak memengaruhi CI (`ruff check`), tidak saya ubah.
 - Pustaka `google-genai` belum diuji di sini; M5 tidak memakainya.
 
-## 2026-12-20 — Brief v3.0 · Orang 1 · M3 analytical_v2 + optimum referensi — MENUNGGU REVIEW ORANG 2
+## 2026-12-20 — Brief v3.0 · Orang 1 · M3 analytical_v2 + optimum referensi — MERGED (PR #4)
 
 **Diubah/dibuat** (branch `feat/M3-analytical-v2`, dari `main` @ 6e2ad28; 3 commit: M2b, M3 evaluator, M3 profil + optimum)
 - `space.py`: `DesignSpace.options_ok(cfg)` (M2b, keputusan M2 #1 opsi 2). `contains` tetap ketat dan kini memakai `options_ok`. **Parser LLM (M7, Orang 2) harus memakai `options_ok`, bukan `contains`, untuk "di luar domain".**
@@ -178,7 +252,7 @@ Pengamatan (bukan penyetelan): optimum memakai PE maksimum 32×32 dan tile L1 ke
 - Backend tetap `analytical_v2` sampai gerbang M4 diputuskan; bila Timeloop lulus, optimum referensi tetap hanya berlaku untuk `analytical_v2`.
 - `google-genai` dan CI GitHub belum teruji dari sisi saya (lihat catatan M0).
 
-## 2026-12-19 — Brief v3.1 · Orang 2 · satu sumber `BRIEF_VERSION`
+## 2026-12-20 — Brief v3.1 · Orang 2 · satu sumber `BRIEF_VERSION` — MERGED (PR #7; PR #5 kosong)
 
 **Temuan Orang 1 benar, dan penyebabnya ketemu**: PR #5 (`fix/brief-version-single-source`) ter-merge dalam keadaan kosong (branch kedua tidak punya commit baru), jadi perbaikan versi tidak pernah masuk `main`. Dibuat ulang terhadap `main` terbaru.
 
@@ -191,18 +265,19 @@ Pengamatan (bukan penyetelan): optimum memakai PE maksimum 32×32 dan tile L1 ke
 
 **Catatan untuk v3.2**: karena tes di atas, PR yang menaikkan judul brief harus menaikkan `cfbo.BRIEF_VERSION` di PR yang sama.
 
-## 2026-12-19 — Brief v3.1 · Orang 2 · `cfbo ref-optimum` tersambung (M3 #6)
+## 2026-12-20 — Brief v3.1 · Orang 2 · `cfbo ref-optimum` tersambung (M3 #6) — MERGED (PR #8)
 
 - `cli.py`: subperintah `ref-optimum [--configs-dir] [--workloads ...] [--out] [--n-verify] [--seed] [--chunk-size]` memanggil `find_optimum/verify_optimum/optimum_record` (Orang 1, murni) dan hanya mengurus muat konfigurasi, cetak, dan tulis JSON. Berkas ditulis hanya bila semua workload lolos verifikasi (exit 1 bila gagal; exit 2 untuk konfigurasi/workload salah). `aggregate` dan `analyze` tetap gagal keras sampai M9.
 - Verifikasi: `ruff check .` dan `ruff format --check .` bersih; `pytest -q` → 371 passed (5 tes baru dengan stub). Dijalankan sungguhan: `cfbo ref-optimum --n-verify 200` menghasilkan JSON identik dengan `scripts/ref_optimum.py --n-verify 200` (di luar field waktu), ±16 s untuk dua workload.
 - Usul untuk Orang 1: `scripts/ref_optimum.py` kini duplikat. Jadikan pembungkus tipis (`raise SystemExit(cfbo.cli.main(["ref-optimum", *sys.argv[1:]]))`) atau hapus, supaya hanya ada satu jalur. Catatan: opsi `--arch`/`--workloads-dir` pada skrip diganti `--configs-dir`/`--workloads` pada CLI agar seragam dengan subperintah lain.
 
-## 2026-12-20 — Brief v3.2 · Orang 1 · Draf brief v3.2 (keputusan M2 #1 dan #2) — MENUNGGU APPROVAL ORANG 2
+## 2026-12-20 — Brief v3.2 · Orang 1 · Brief v3.2 (keputusan M2 #1 dan #2) — MERGED (PR #10)
 
 Branch `docs/brief-v3.2` (dari `main` @ dc4baba + commit chore di branch lain). Mengubah `BRIEF_CF-LLM-BO.md`, salinannya `CLAUDE.md`, dan `BRIEF_VERSION` → `"3.2"` (satu konstanta; `tests/test_brief_version.py` mengikatnya ke judul dan baris terakhir §10).
 Isi perubahan: (a) §4 alur bersama `CheckedEvaluator`; (b) §4 angka FACTOR_DIVISIBILITY_ERROR (`required = ceil(D/T)·T`, `capacity = D`, `unit "elements"`, `raw_message "T<d>=<T> does not divide <d>=<D>"`) dan catatan skala severity kecil sebagai keputusan sadar; (c) §6 definisi "di luar domain" = `options_ok`, tile yang tak membagi tetap dievaluasi dan didiagnosis; (d) §7 `options_ok` di daftar API `DesignSpace`; (e) §10 baris 3.2.
 Angka penalti di §4 dihitung ulang: 1,5·(0,1 + log10(1,014)) ≈ 0,159 dan 1,5·(0,1 + log10(21)) ≈ 2,133.
-## 2026-12-20 — Brief v3.1 · Orang 1 · Review `cfbo ref-optimum` (PR #8) dan jawaban atas PR #7/#8
+
+## 2026-12-20 — Brief v3.1 · Orang 1 · Review `cfbo ref-optimum` (PR #8) dan jawaban atas PR #7/#8 — SELESAI
 
 **Review PR #8 — tanpa temuan.** `cfbo ref-optimum` memanggil `find_optimum`/`verify_optimum`/`optimum_record` apa adanya. Saya menjalankan `python -m cfbo.cli ref-optimum --out <scratch>` pada `main` @ dc4baba dan membandingkan JSON-nya dengan `results/reference_optimum.json` (hasil M3): kedua workload **identik** di luar `wall_time_s` (EDP 3,83082e7 dan 3,28354e9; verifikasi ok). Pada `main` yang sama: `ruff check .` bersih, `ruff format --check .` 54 berkas terformat, `pytest -q` → 371 passed.
 
@@ -210,7 +285,7 @@ Angka penalti di §4 dihitung ulang: 1,5·(0,1 + log10(1,014)) ≈ 0,159 dan 1,5
 1. `AnalyticalEvaluator.version = "brief-3.0"` **sengaja tidak ikut naik**: itu versi rumus §5, dan rumus §5 tidak berubah di v3.1 maupun v3.2 (yang berubah hanya §3/§4 diagnosis dan catatan ruang, tanpa menyentuh angka model). Ia masuk `meta.json` sebagai `backend_version`, terpisah dari `brief_version`. Bila rumus atau koefisien §5/`arch.yaml` berubah, nilainya harus dinaikkan.
 2. `scripts/ref_optimum.py` dihapus (duplikat dari `cfbo ref-optimum`; tidak ada yang mengimpornya, hanya satu komentar di `tests/test_cli.py` dan catatan sejarah di PROGRESS). `scripts/profile_space.py` tetap, karena brief M3 menyebutnya dan belum ada subperintah CLI-nya.
 
-## 2026-12-19 — Brief v3.1 · Orang 2 · M6 GP-BO + vanilla — MENUNGGU REVIEW ORANG 1
+## 2026-12-20 — Brief v3.1 · Orang 2 · M6 GP-BO + vanilla — MERGED (PR #11)
 
 **Dibuat/diubah** (branch `feat/M6-gp-bo`, dari `main` @ dc4baba)
 - `src/cfbo/optimizers/gp_bo.py`: `GPBOOptimizer`, `VanillaGPBO`, dan fungsi murni `penalized_target`, `training_targets`, `expected_improvement`, `acquisition`. GP Matern ν=2,5 isotropik + WhiteKernel, `normalize_y=True`, 3 restart; pool 2.000 config belum dicoba; EI (ξ=0,01); constrained = EI × P(valid) dari RandomForest (100 pohon, `min_samples_leaf=2`, `class_weight=balanced`; satu kelas → P=1); belum ada titik valid → kandidat acak.
@@ -237,7 +312,7 @@ Angka penalti di §4 dihitung ulang: 1,5·(0,1 + log10(1,014)) ≈ 0,159 dan 1,5
 - Review Orang 1. Setelah M7 siap, M8 (`llm_bo_nofb`, `cf_llm_bo`) memakai `GPBOOptimizer` ini.
 - v3.2 (M2 #1/#2) sudah ter-merge (PR #10) dan `BRIEF_VERSION` sudah 3.2; M6 tidak terpengaruh karena pool GP memakai `DesignSpace.candidates` (strict). Parser LLM dengan `options_ok` baru relevan di M7.
 
-## 2026-12-20 — Brief v3.2 · Orang 1 · M9 Analisis — MENUNGGU REVIEW ORANG 2
+## 2026-12-20 — Brief v3.2 · Orang 1 · M9 Analisis — MERGED (PR #12)
 
 Branch `feat/M9-analisis`. M9 dikerjakan lebih dulu karena M4 (Orang 1) dan M6 (Orang 2) sedang berjalan dan M9 tidak bergantung pada keduanya.
 
@@ -275,7 +350,7 @@ Branch `feat/M9-analisis`. M9 dikerjakan lebih dulu karena M4 (Orang 1) dan M6 (
 - Definisi 3 dan 5 memengaruhi apa yang dilaporkan di naskah; sebaiknya disepakati sebelum pilot.
 - Tidak bisa `git push` dari sesi ini; PR harus dibuka dari patch terlampir.
 
-## M4 Gerbang Timeloop (Orang 1), brief v3.2, branch `feat/M4-timeloop-gate`
+## 2026-12-22 — Brief v3.2 · Orang 1 · M4 Gerbang Timeloop (branch `feat/M4-timeloop-gate`) — MERGED (PR #13; lanjutan di PR #17)
 
 **Yang diubah/ditambah**
 - `src/cfbo/evaluators/timeloop_spec.py`: faktor loop per level dari 11 parameter; penulis `arch.yaml`/`map.yaml`/`prob.yaml`. Keluarannya cocok persis (byte demi byte) dengan masukan 7 kasus smoke yang SUDAH dijalankan di Timeloop sungguhan.
@@ -308,7 +383,7 @@ Branch `feat/M9-analisis`. M9 dikerjakan lebih dulu karena M4 (Orang 1) dan M6 (
 - Tidak bisa `git push` dari sesi ini; cabang dikirim sebagai patch.
 - Catatan: `PROGRESS.md` di `main` memuat sisa penanda konflik merge (`<<<<<<< HEAD`, `=======`, `>>>>>>> M9...` sekitar baris 213, 240, 278); tidak saya ubah, perlu dirapikan oleh pemilik M9.
 
-## 2026-12-21 — Brief v3.2 · Orang 2 · M7 LLM client, prompt, parser, agen — MENUNGGU REVIEW ORANG 1
+## 2026-12-22 — Brief v3.2 · Orang 2 · M7 LLM client, prompt, parser, agen — MERGED (PR #15)
 
 **Dibuat** (branch `feat/M7-llm-agent`, dari `main` setelah M6/M9 ter-merge)
 - `src/cfbo/llm/client.py`: `ScriptedClient` (`is_scripted=True`; item pengecualian dilempar), `ResponseCache`/`CachingClient` (kunci sha256 atas JSON `[prompt, model, temperature]`), `GeminiClient` (membungkus `google-genai`, satu panggilan per `complete`, tanpa retry sendiri), `LLMAPIError(retryable, status)`, `LLMConfigError`.
@@ -341,13 +416,13 @@ Branch `feat/M9-analisis`. M9 dikerjakan lebih dulu karena M4 (Orang 1) dan M6 (
 
 **Catatan perbaikan (M7)**: `PROGRESS.md` di `main` ternyata memuat penanda konflik yang ter-commit (`<<<<<<< HEAD` / `=======` / `>>>>>>> M9: analisis ...`, dibawa dari commit M9 dan M4) di antara catatan M6 dan M9. Tidak ada teks yang dihapus; hanya baris penanda dibuang dan urutan catatan dipertahankan.
 
-## 2026-12-25 — Brief v3.3 (DRAF, MENUNGGU PERSETUJUAN ORANG 1 DAN ORANG 2)
+## 2026-12-25 — Brief v3.3 · Draf brief v3.3 — MERGED (PR #16)
 
 - Brief + CLAUDE.md, `BRIEF_VERSION`, dan tiga YAML eksperimen: model `gemini-4-hydrogen`, backend `timeloop`, uji utama RQ1 (repair rate, VMR tahap LLM), cache per run.
 - Belum diimplementasikan: perbaikan M4/M9, M8 (cache, thinking level). Jangan jalankan sanity/pilot sebelum itu.
 - Temuan: dengan `CachingClient`, 4 percobaan di llm_log hanya menghasilkan 2 panggilan model (prompt retry berulang terkena cache).
 
-## 2026-12-25 — Brief v3.3 · Orang 2 · M8 dan sambungan CLI — MENUNGGU REVIEW ORANG 1
+## 2026-12-25 — Brief v3.3 · Orang 2 · M8 dan sambungan CLI — MERGED (PR #18)
 
 Branch `feat/M8-llm-methods` (dari `main` @ e000225). Dikerjakan oleh AI atas permintaan pengguna sebagai Orang 2. Kotak Gerbang 0 tidak dicentang; persetujuan berdua tetap harus dicatat.
 
@@ -369,7 +444,8 @@ Branch `feat/M8-llm-methods` (dari `main` @ e000225). Dikerjakan oleh AI atas pe
 
 **Risiko**
 - Resume setelah iterasi yang sempat `api_error` memanggil API lagi untuk attempt itu; jawabannya bisa berbeda dari jawaban attempt berikutnya yang sudah di-cache. Baris evals.csv yang sudah tertulis tidak terpengaruh.
-## 2026-12-25 — Brief v3.3 · Orang 1 · tindak lanjut M4/M9 dan review M6/M7 — MENUNGGU REVIEW ORANG 2
+
+## 2026-12-25 — Brief v3.3 · Orang 1 · tindak lanjut M4/M9 dan review M6/M7 — MERGED (PR #17)
 
 **Dibuat** (branch `fix/M4-M9-brief-v3.3`, dari `main` setelah PR #16)
 - `analysis/aggregate.py`: `meta.backend=timeloop` diterima dengan baris `timeloop@<tag>`; semua baris diperiksa (bukan hanya baris pertama); tag campuran dalam run atau eksperimen ditolak `--strict`.
@@ -398,5 +474,5 @@ Branch `feat/M8-llm-methods` (dari `main` @ e000225). Dikerjakan oleh AI atas pe
 **Temuan di runner (M5, Orang 2)**
 - Terbukti: `--resume` menerima tag image lain (`abc` lalu `def`) dan run selesai; baru ditolak `aggregate --strict`. Usul: saat resume, bandingkan kolom `backend` baris lama dengan `evaluator.name`.
 
-## 2026-12-25 — Orang 2 · Smoke test Gemini lulus
+## 2026-12-25 — Orang 2 · Smoke test Gemini lulus — SELESAI
 `gemini-4-hydrogen`, thinking MEDIUM: parse ok, prompt 1105 token, completion 3310 token, latensi 16,5 dtk. Percobaan sebelumnya kena 503 (server penuh). `google-genai` dikunci ke 3.12.0.
