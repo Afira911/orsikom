@@ -375,3 +375,5 @@ Branch `feat/M9-analisis`. M9 dikerjakan lebih dulu karena M4 (Orang 1) dan M6 (
 
 **Temuan di runner (M5, Orang 2)**
 - Terbukti: `--resume` menerima tag image lain (`abc` lalu `def`) dan run selesai; baru ditolak `aggregate --strict`. Usul: saat resume, bandingkan kolom `backend` baris lama dengan `evaluator.name`.
+## 2026-12-25 — Orang 2 · Smoke test Gemini lulus
+`gemini-4-hydrogen`, thinking MEDIUM: parse ok, prompt 1105 token, completion 3310 token, latensi 16,5 dtk. Percobaan sebelumnya kena 503 (server penuh). `google-genai` dikunci ke 3.12.0.
