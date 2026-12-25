@@ -8,7 +8,12 @@ from typing import Any
 import pytest
 
 from cfbo.contracts import Workload
-from cfbo.llm.client import ScriptedClient, ScriptedSanityClient
+from cfbo.llm.client import (
+    CachingClient,
+    ResponseCache,
+    ScriptedClient,
+    ScriptedSanityClient,
+)
 from cfbo.runner import GpSettings, LlmSettings, RunSpec, build_optimizer, run_dir_for, run_one
 from cfbo.space import DesignSpace
 from cfbo.store import RunStore
@@ -103,3 +108,13 @@ def test_resume_with_sanity_client_is_identical(at, resnet, arch, tmp_path) -> N
 def test_llm_method_without_client_fails_hard(resnet, arch) -> None:
     with pytest.raises(ValueError, match="klien"):
         build_optimizer(_spec("cf_llm_bo", resnet, arch), DesignSpace(resnet, arch))
+
+
+def test_every_logged_attempt_is_a_model_call_and_cache_is_per_run(resnet, arch, tmp_path) -> None:
+    spec = _spec("llm_only", resnet, arch, budget=1, n_llm=1)
+    run_dir = run_dir_for(tmp_path, spec)
+    inner = ScriptedClient(["rusak"] * 4, model="m")
+    store = _go(spec, tmp_path, CachingClient(inner, ResponseCache(run_dir / "llm_cache")))
+    assert len(store.read_llm_log()) == 4
+    assert len(inner.calls) == 4
+    assert len(list((run_dir / "llm_cache").glob("*.json"))) == 4

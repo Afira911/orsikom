@@ -2,8 +2,9 @@
 
 - `ScriptedClient`: jawaban berurutan, hanya untuk tes/sanity; `is_scripted=True` (pilot/full
   menolaknya). Item berupa pengecualian akan dilempar (mensimulasikan kegagalan API).
-- `ResponseCache` + `CachingClient`: cache respons berkas, kunci = sha256 dari (prompt, model,
-  temperature). Membuat resume dan pengulangan iterasi menghasilkan jawaban yang sama.
+- `ResponseCache` + `CachingClient`: cache respons berkas, kunci = sha256 dari (iter, attempt,
+  prompt, model, temperature). Pemanggil wajib memakai `at(iter, attempt)`. Resume menghasilkan
+  jawaban yang sama, sedangkan retry selalu memanggil model lagi.
 - `GeminiClient`: pembungkus `google-genai` (`models.generate_content`). Satu panggilan per
   `complete`; TIDAK ada retry di sini: retry dikelola dan dicatat agen (`LLMProposer`). Retry
   bawaan SDK (default 5 percobaan) dimatikan dengan `attempts=1` agar tak ada percobaan tersembunyi.
@@ -27,7 +28,7 @@ from typing import Any
 
 import numpy as np
 
-from cfbo.contracts import LLMResponse
+from cfbo.contracts import LLMClient, LLMResponse
 from cfbo.space import DesignSpace
 
 KEY_ENV = "GEMINI_API_KEY"
@@ -125,9 +126,10 @@ class ResponseCache:
         self._dir = Path(directory)
 
     @staticmethod
-    def key(prompt: str, model: str, temperature: float) -> str:
-        """sha256 atas JSON [prompt, model, temperature] (tanpa ambiguitas antar bidang)."""
-        return hashlib.sha256(json.dumps([prompt, model, temperature]).encode("utf-8")).hexdigest()
+    def key(prompt: str, model: str, temperature: float, *, iteration: int, attempt: int) -> str:
+        """sha256 atas JSON [iter, attempt, prompt, model, temperature] (brief §6)."""
+        canon = json.dumps([iteration, attempt, prompt, model, temperature])
+        return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
     def _path(self, key: str) -> Path:
         return self._dir / f"{key}.json"
@@ -167,8 +169,27 @@ class CachingClient:
     def model(self) -> str:
         return str(self._inner.model)
 
+    def at(self, iteration: int, attempt: int) -> LLMClient:
+        """Klien untuk satu percobaan: (iter, attempt) ikut menjadi kunci cache."""
+        return _CachedAttempt(self._inner, self._cache, iteration, attempt)
+
+
+class _CachedAttempt:
+    def __init__(self, inner: Any, cache: ResponseCache, iteration: int, attempt: int) -> None:
+        self._inner = inner
+        self._cache = cache
+        self._iteration = iteration
+        self._attempt = attempt
+        self.is_scripted = bool(inner.is_scripted)
+
     def complete(self, prompt: str, temperature: float) -> LLMResponse:
-        key = ResponseCache.key(prompt, self.model, temperature)
+        key = ResponseCache.key(
+            prompt,
+            str(self._inner.model),
+            temperature,
+            iteration=self._iteration,
+            attempt=self._attempt,
+        )
         hit = self._cache.get(key)
         if hit is not None:
             return hit

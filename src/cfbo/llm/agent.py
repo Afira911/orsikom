@@ -108,8 +108,10 @@ class LLMProposer:
             digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
             base = {"iter": it, "attempt": attempt, "mode": mode, "prompt": prompt,
                     "prompt_sha256": digest}  # fmt: skip
+            at = getattr(self._client, "at", None)  # CachingClient: kunci per percobaan
+            client = self._client if at is None else at(it, attempt)
             try:
-                resp = self._client.complete(prompt, self._temperature)
+                resp = client.complete(prompt, self._temperature)
             except LLMAPIError as exc:
                 self._emit(
                     **base, response_raw=None, parse_status="api_error", parsed_config=None,
