@@ -211,7 +211,7 @@ class GeminiClient:
         api_key: str | None = None,
         environ: Mapping[str, str] | None = None,
         thinking_level: str = "MEDIUM",
-        timeout_s: float = 60.0,
+        timeout_s: float = 300.0,
         sdk_client: Any = None,
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:

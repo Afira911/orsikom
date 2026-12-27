@@ -476,3 +476,7 @@ Branch `feat/M8-llm-methods` (dari `main` @ e000225). Dikerjakan oleh AI atas pe
 
 ## 2026-12-25 — Orang 2 · Smoke test Gemini lulus — SELESAI
 `gemini-4-hydrogen`, thinking MEDIUM: parse ok, prompt 1105 token, completion 3310 token, latensi 16,5 dtk. Percobaan sebelumnya kena 503 (server penuh). `google-genai` dikunci ke 3.12.0.
+
+## 2026-12-27 - timeout Gemini 60 -> 300 detik
+
+- Sanity: 504 di llm_only iter 15; respons berhasil 15-60 detik. Run yang selesai sebelum perubahan ini tidak memanggil LLM.
