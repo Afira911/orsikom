@@ -47,23 +47,28 @@ def plot_convergence(
 ) -> Figure:
     """Best-so-far log10(EDP): median dan pita IQR lintas seed, satu garis per metode.
 
-    Garis baru mulai pada iterasi ketika semua run (semua metode pada workload ini) sudah punya
-    titik valid (brief v3.3 §7), agar median tak bias penyintas. Panel bawah tetap menunjukkan
-    jumlah run yang belum punya titik valid pada tiap iterasi. Bila iterasi awal bersama itu tak
-    pernah tercapai, panel atas tidak memuat median dan alasannya ditulis di gambar.
+    Metode yang punya run tanpa titik valid sampai akhir tidak digambar mediannya dan namanya
+    ditulis di gambar (brief v3.4 §7). Metode lainnya mulai serentak pada iterasi ketika semua run
+    mereka sudah punya titik valid, agar median tak bias penyintas. Panel bawah tetap menunjukkan
+    jumlah run tanpa titik valid untuk semua metode.
     """
     sub = curves[curves["workload"] == workload]
     if sub.empty:
         raise ValueError(f"workload {workload!r} tidak ada di data kurva")
     fig = Figure(figsize=(6.4, 4.6), layout="constrained")
     ax, ax_n = fig.subplots(2, 1, sharex=True, gridspec_kw={"height_ratios": [4, 1]})
-    pending = sub.groupby("iter")["n_no_valid"].sum()
+    final = sub.sort_values("iter").groupby("method")["n_no_valid"].last()
+    omitted = [m for m in _present(sub["method"]) if final[m] > 0]
+    pending = sub[~sub["method"].isin(omitted)].groupby("iter")["n_no_valid"].sum()
     ready = pending[pending == 0]
     start = ready.index.min() if len(ready) else None
     for method in _present(sub["method"]):
         g = sub[sub["method"] == method].sort_values("iter")
         x = g["iter"].to_numpy()
-        shown = x >= start if start is not None else np.zeros(len(x), dtype=bool)
+        if method in omitted or start is None:
+            shown = np.zeros(len(x), dtype=bool)
+        else:
+            shown = x >= start
         med, q25, q75 = (
             np.where(shown, g[c].to_numpy(dtype=float), np.nan) for c in ("median", "q25", "q75")
         )
@@ -73,10 +78,11 @@ def plot_convergence(
             x, g["n_no_valid"].to_numpy(dtype=float), where="mid", color=_color(method),
             lw=1.2, label=f"_{method}",
         )  # fmt: skip
-    if start is None:
+    if omitted:
         ax.text(
-            0.5, 0.5, "median tidak digambar: ada run tanpa titik valid sampai akhir",
-            ha="center", va="center", fontsize=8, transform=ax.transAxes,
+            0.01, 0.02,
+            "median tidak digambar (ada run tanpa titik valid): " + ", ".join(omitted),
+            ha="left", va="bottom", fontsize=7, transform=ax.transAxes, wrap=True,
         )  # fmt: skip
     if reference is not None:
         ax.axhline(
@@ -151,11 +157,15 @@ def plot_vmr(runs: pd.DataFrame) -> Figure:
 
 def plot_vmr_llm(runs: pd.DataFrame) -> Figure:
     """VMR tahap LLM (uji utama RQ1); metode tanpa tahap LLM tidak digambar."""
-    return _bar_panels(
+    fig = _bar_panels(
         runs, "vmr_llm", "VMR tahap LLM (median per run)",
         title="VMR tahap LLM (stage=llm)",
         only_defined=True,
     )  # fmt: skip
+    llm_only = runs.loc[runs["method"] == "llm_only", "n_evals"]
+    if len(llm_only):
+        fig.supxlabel(f"llm_only = {int(llm_only.max())} evaluasi", fontsize=8)
+    return fig
 
 
 def plot_repair_rate(runs: pd.DataFrame) -> Figure:

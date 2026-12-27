@@ -12,7 +12,7 @@ from matplotlib.figure import Figure
 
 from cfbo.analysis.aggregate import aggregate
 from cfbo.analysis.metrics import Reference, convergence_curves, run_metrics
-from cfbo.analysis.plots import plot_convergence, plot_repair_rate, plot_vmr, save_pdf
+from cfbo.analysis.plots import plot_convergence, plot_repair_rate, plot_vmr, plot_vmr_llm, save_pdf
 from cfbo.space import DesignSpace
 from tests.synth_runs import write_hand_grid
 
@@ -73,13 +73,31 @@ def test_convergence_starts_when_all_runs_of_all_methods_are_valid() -> None:
         np.testing.assert_allclose(_ydata(fig, method), [np.nan, np.nan, 8.0])
 
 
-def test_convergence_without_common_start_draws_no_median_and_says_why(
-    evals: pd.DataFrame,
-) -> None:
-    fig = plot_convergence(convergence_curves(evals), W, None)  # random tak pernah valid
+def _notes(fig: Figure) -> str:
+    return " ".join(t.get_text() for t in fig.axes[0].texts)
+
+
+def test_convergence_omits_only_methods_with_never_valid_runs() -> None:
+    curves = _curves(cf_llm_bo=[1, 0, 0], llm_only=[0, 0, 0], random=[2, 1, 1])
+    fig = plot_convergence(curves, W, None)
+    assert np.isnan(_ydata(fig, "random")).all()
+    # random dikeluarkan, jadi awal bersama ditentukan metode lain saja (iter 2)
+    for method in ("cf_llm_bo", "llm_only"):
+        np.testing.assert_allclose(_ydata(fig, method), [np.nan, 8.5, 8.0])
+    assert "random" in _notes(fig)
+    assert "cf_llm_bo" not in _notes(fig) and "llm_only" not in _notes(fig)
+
+
+def test_convergence_names_every_method_when_none_can_be_drawn() -> None:
+    fig = plot_convergence(_curves(cf_llm_bo=[1, 1, 1], random=[2, 1, 1]), W, None)
     assert np.isnan(_ydata(fig, "cf_llm_bo")).all()
     assert np.isnan(_ydata(fig, "random")).all()
-    assert any("tanpa titik valid" in t.get_text() for t in fig.axes[0].texts)
+    assert "cf_llm_bo" in _notes(fig) and "random" in _notes(fig)
+
+
+def test_convergence_has_no_note_when_all_methods_are_drawn() -> None:
+    fig = plot_convergence(_curves(cf_llm_bo=[1, 0, 0], random=[2, 1, 0]), W, None)
+    assert _notes(fig) == ""
 
 
 def test_convergence_draws_reference_line_when_given(evals: pd.DataFrame) -> None:
@@ -121,6 +139,19 @@ def test_repair_rate_bars_only_methods_with_attempts(evals: pd.DataFrame) -> Non
     assert labels == ["cf_llm_bo"]  # random tak punya upaya repair
     # median laju repair per run: A=0,5 dan B=0,0 (C tak terdefinisi) → 0,25
     assert ax.patches[0].get_height() == pytest.approx(0.25)
+
+
+def test_vmr_llm_figure_states_llm_only_evaluation_count() -> None:
+    runs = pd.DataFrame(
+        {
+            "workload": [W, W],
+            "method": ["llm_only", "cf_llm_bo"],
+            "vmr_llm": [0.5, 0.4],
+            "n_evals": [60, 60],
+        }
+    )
+    texts = [t.get_text() for t in plot_vmr_llm(runs).texts]
+    assert any("llm_only = 60 evaluasi" in t for t in texts)
 
 
 # ------------------------------------------------------------------------- PDF

@@ -416,7 +416,9 @@ Branch `feat/M9-analisis`. M9 dikerjakan lebih dulu karena M4 (Orang 1) dan M6 (
 
 **Catatan perbaikan (M7)**: `PROGRESS.md` di `main` ternyata memuat penanda konflik yang ter-commit (`<<<<<<< HEAD` / `=======` / `>>>>>>> M9: analisis ...`, dibawa dari commit M9 dan M4) di antara catatan M6 dan M9. Tidak ada teks yang dihapus; hanya baris penanda dibuang dan urutan catatan dipertahankan.
 
-## 2026-12-25 — Brief v3.3 · Draf brief v3.3 — MERGED (PR #16)
+## 2026-12-25 — Brief v3.3 (DISETUJUI, merged lewat PR #16)
+
+**Persetujuan Gerbang 0 (Orang 2, diteruskan oleh Orang 1, dicatat 2026-12-25):** model `gemini-4-hydrogen` dengan thinking `MEDIUM`; backend `timeloop`; uji utama RQ1 = repair rate dan VMR tahap LLM; M4/M9 disetujui.
 
 - Brief + CLAUDE.md, `BRIEF_VERSION`, dan tiga YAML eksperimen: model `gemini-4-hydrogen`, backend `timeloop`, uji utama RQ1 (repair rate, VMR tahap LLM), cache per run.
 - Belum diimplementasikan: perbaikan M4/M9, M8 (cache, thinking level). Jangan jalankan sanity/pilot sebelum itu.
@@ -480,3 +482,20 @@ Branch `feat/M8-llm-methods` (dari `main` @ e000225). Dikerjakan oleh AI atas pe
 ## 2026-12-27 - timeout Gemini 60 -> 300 detik
 
 - Sanity: 504 di llm_only iter 15; respons berhasil 15-60 detik. Run yang selesai sebelum perubahan ini tidak memanggil LLM.
+
+## 2026-12-25 — Brief v3.4 · Orang 1 · kurva konvergensi dan `vmr_llm` — MENUNGGU REVIEW ORANG 2
+
+**Keputusan**
+1. Kurva: hanya metode yang punya run tanpa titik valid sampai akhir yang tidak digambar mediannya, dan metode itu disebut di gambar. Ini menggantikan penghapusan median semua metode pada workload tersebut.
+2. `vmr_llm`: setuju dipakai apa adanya; caption wajib menulis "`llm_only` = 60 evaluasi".
+
+**Diubah:** `analysis/plots.py`, `tests/test_plots.py`, brief §7 dan §10, `CLAUDE.md`, `BRIEF_VERSION` = 3.4. Gambar `vmr_llm.pdf` juga memuat jumlah evaluasi `llm_only` dari data.
+
+**Tafsiran yang perlu dicek reviewer:** metode yang tersisa tetap mulai serentak saat semua run mereka valid.
+
+## 2026-12-27 — Brief v3.5: model `gemini-3.5-flash-lite` — MENUNGGU PERSETUJUAN ORANG 2 (lewat review PR)
+
+- Alasan: kuota gratis `gemini-4-hydrogen` 20 permintaan/hari; Flash-Lite 500 RPD (dibaca dari AI Studio).
+- Thinking tetap `MEDIUM` (default model ini `MINIMAL`); `temperature` diabaikan.
+- Sanity diulang dari nol. Run lama (Hydrogen) disimpan di `results/sanity-hydrogen/`, tidak di-resume.
+- PR #19 hanya meng-commit berkas `brief-v3.4.patch` tanpa menerapkannya. Perubahan v3.4 diterapkan di commit ini dan berkas patch dihapus.
