@@ -170,7 +170,7 @@ def test_load_arch_and_workload() -> None:
     ("name", "exp_id", "workloads", "seeds", "budget", "n_llm", "init"),
     [
         ("sanity", "sanity", ["resnet50_conv3x"], [42], 15, 3, 5),
-        ("pilot", "pilot-1", ["resnet50_conv3x", "bert_ffn"], [42, 123], 60, 20, 10),
+        ("pilot", "pilot-2", ["resnet50_conv3x", "bert_ffn"], [42, 123], 60, 20, 10),
         ("full", "full-1", ["resnet50_conv3x", "bert_ffn"], SEEDS_10, 60, 20, 10),
     ],
 )
@@ -189,6 +189,15 @@ def test_shipped_experiment_yaml_matches_brief(
     assert (cfg.gp.pool_size, cfg.gp.ei_xi, cfg.gp.penalty_lambda) == (2000, 0.01, 1.5)
     for w in workloads:
         load_workload(CONFIGS, w)  # file workload-nya ada
+
+
+def test_probe_yaml_matches_brief() -> None:
+    cfg = load_experiment(CONFIGS / "experiments" / "probe.yaml")
+    assert cfg.exp_id == "probe-v36"
+    assert cfg.methods == ["llm_bo_nofb", "cf_llm_bo"]
+    assert cfg.workloads == ["resnet50_conv3x", "bert_ffn"] and cfg.seeds == [1]
+    assert (cfg.budget, cfg.n_llm) == (20, 20)
+    assert cfg.llm.model == "gemini-3.5-flash-lite" and cfg.backend == "timeloop"
 
 
 def test_shipped_run_counts_match_brief() -> None:

@@ -3,15 +3,15 @@
 Empat varian: {EXPLORE, REPAIR} x {tanpa diagnosis (nofb), dengan diagnosis (cf)}. Satu-satunya
 beda antara kedua lengan adalah baris yang diawali `DIAGNOSIS`: membuang semua baris itu dari
 prompt cf menghasilkan prompt nofb persis (dijaga tes). Teks selain baris itu, termasuk umpan
-balik retry, identik untuk kedua lengan. Semua angka rumus berasal dari `ArchSpec` (satu sumber
-dengan ConstraintChecker), bukan ditulis ulang di sini.
+balik retry, identik untuk kedua lengan. Sejak brief v3.6 prompt tidak memuat rumus kendala
+maupun daftar pembagi; informasi kendala hanya datang dari umpan balik evaluasi.
 """
 
 from __future__ import annotations
 
 from typing import Literal
 
-from cfbo.contracts import ArchSpec, Diagnostic, RunState, Step
+from cfbo.contracts import Diagnostic, RunState, Step
 from cfbo.space import DesignSpace
 
 Mode = Literal["EXPLORE", "REPAIR"]
@@ -39,23 +39,6 @@ def render_diagnosis(d: Diagnostic) -> str:
     if d.raw_message:
         parts.append(f'message: "{d.raw_message}"')
     return head + (": " + ", ".join(parts) if parts else "")
-
-
-def _constraints(arch: ArchSpec) -> list[str]:
-    pr, ar = arch.precision_bytes, arch.area
-    return [
-        "A configuration is valid only if ALL of the following hold "
-        "(TM=tm1*tm2, TN=tn1*tn2, TK=tk1*tk2, P=px*py):",
-        "- TM divides M, TN divides N, TK divides K.",
-        f"- px*py <= {arch.pe_max}.",
-        f"- L1 register file: {pr.input}*tm1*tk1 + {pr.weight}*tk1*tn1 + {pr.output}*tm1*tn1"
-        " <= b_l1 (bytes).",
-        f"- L2 SRAM: ({pr.input}*TM*TK + {pr.weight}*TK*TN + {pr.output}*TM*TN) / 1024"
-        " <= b_l2 (KB).",
-        f"- Area: A = {ar.overhead_factor:g} * [P*{ar.pe_mm2:g} + P*(b_l1/1024)*"
-        f"{ar.rf_mm2_per_kb_per_pe:g} + b_l2*{ar.sram_mm2_per_kb:g}] <= {ar.a_max_mm2:g} mm^2.",
-        "An invalid configuration has no EDP.",
-    ]
 
 
 def _invalid_entry(index: int, step: Step, with_diagnosis: bool) -> list[str]:
@@ -93,7 +76,7 @@ def build_prompt(
         space.describe(),
         "",
         "## Validity constraints",
-        *_constraints(space.arch),
+        "The hardware and mapping constraints are not listed. An invalid configuration has no EDP.",
         "",
         "## Evaluation history",
         f"Best valid configurations so far (lowest EDP first, at most {TOP_VALID}):",

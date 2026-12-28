@@ -1,0 +1,19 @@
+# Uji kecil (brief v3.6 §8 M10): hanya menghitung seberapa sering usulan LLM invalid.
+# Bukan untuk membandingkan metode. Jalankan dengan `cfbo sanity --config`.
+exp_id: probe-v36
+backend: timeloop
+methods: [llm_bo_nofb, cf_llm_bo]
+workloads: [resnet50_conv3x, bert_ffn]
+seeds: [1]
+budget: 20
+n_llm: 20
+vanilla_n_init: 10
+llm:
+  provider: gemini
+  model: gemini-3.5-flash-lite
+  temperature: 0.7
+  thinking_level: MEDIUM
+gp:
+  pool_size: 2000
+  ei_xi: 0.01
+  penalty_lambda: 1.5

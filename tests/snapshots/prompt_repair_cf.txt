@@ -5,23 +5,14 @@ Workload GEMM resnet50_conv3x: M=784, N=128, K=1152.
 Design parameters (11):
 - tm1, tn1, tk1: L1 tile sizes along M, N, K (positive integers).
 - tm2, tn2, tk2: number of L1 tiles per L2 tile along M, N, K (positive integers).
-  L2 tile extents are TM=tm1*tm2, TN=tn1*tn2, TK=tk1*tk2; each must divide its dimension:
-  TM must divide M=784; divisors of M: [1, 2, 4, 7, 8, 14, 16, 28, 49, 56, 98, 112, 196, 392, 784]
-  TN must divide N=128; divisors of N: [1, 2, 4, 8, 16, 32, 64, 128]
-  TK must divide K=1152; divisors of K: [1, 2, 3, 4, 6, 8, 9, 12, 16, 18, 24, 32, 36, 48, 64, 72, 96, 128, 144, 192, 288, 384, 576, 1152]
+  L2 tile extents are TM=tm1*tm2, TN=tn1*tn2, TK=tk1*tk2.
 - loop_order: one of ['MNK', 'MKN', 'NMK', 'NKM', 'KMN', 'KNM'] (outermost to innermost; applies at the L2 and DRAM levels).
 - (px, py): PE array shape, one of [(8, 8), (16, 8), (16, 16), (32, 16), (32, 32), (64, 32)].
 - b_l1: L1 register file size in bytes per PE, one of [64, 128, 256, 512, 1024, 2048].
 - b_l2: L2 SRAM size in KB, one of [32, 64, 128, 256, 512, 1024].
 
 ## Validity constraints
-A configuration is valid only if ALL of the following hold (TM=tm1*tm2, TN=tn1*tn2, TK=tk1*tk2, P=px*py):
-- TM divides M, TN divides N, TK divides K.
-- px*py <= 1024.
-- L1 register file: 1*tm1*tk1 + 1*tk1*tn1 + 4*tm1*tn1 <= b_l1 (bytes).
-- L2 SRAM: (1*TM*TK + 1*TK*TN + 4*TM*TN) / 1024 <= b_l2 (KB).
-- Area: A = 1.15 * [P*0.0008 + P*(b_l1/1024)*0.004 + b_l2*0.002] <= 5 mm^2.
-An invalid configuration has no EDP.
+The hardware and mapping constraints are not listed. An invalid configuration has no EDP.
 
 ## Evaluation history
 Best valid configurations so far (lowest EDP first, at most 5):

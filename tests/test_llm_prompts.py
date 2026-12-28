@@ -123,28 +123,31 @@ def test_factors_diagnosis_shows_the_brief_numbers(env) -> None:
 
 
 # ------------------------------------------------------------------------------ isi prompt
-def test_prompt_contains_workload_domain_formulas_and_objective(env, arch: ArchSpec) -> None:
+def test_prompt_contains_workload_domain_and_objective(env) -> None:
     space = env[0]
     text = build_prompt(space, _explore_state(env), mode="EXPLORE", with_diagnosis=False)
     assert space.describe() in text
     assert "energy-delay product" in text and "EDP" in text
-    pr = arch.precision_bytes
-    assert f"px*py <= {arch.pe_max}" in text
-    assert f"{pr.input}*tm1*tk1 + {pr.weight}*tk1*tn1 + {pr.output}*tm1*tn1 <= b_l1" in text
-    assert f"{pr.input}*TM*TK + {pr.weight}*TK*TN + {pr.output}*TM*TN" in text
-    assert f"{arch.area.a_max_mm2:g} mm^2" in text
-    assert f"{arch.area.overhead_factor:g}" in text and f"{arch.area.pe_mm2:g}" in text
-    assert "TM divides M" in text
     for key in ("tm1", "tn1", "tk1", "tm2", "tn2", "tk2", "loop_order", "px", "py", "b_l1", "b_l2"):
         assert key in text
+    assert "constraints are not listed" in text
     assert "single JSON object" in text
 
 
-def test_formulas_follow_the_arch_single_source(env, arch: ArchSpec) -> None:
-    changed = arch.model_copy(update={"pe_max": 512})
-    text = build_prompt(DesignSpace(env[0].workload, changed), RunState(), mode="EXPLORE",
-                        with_diagnosis=False)  # fmt: skip
-    assert "px*py <= 512" in text and "px*py <= 1024" not in text
+@pytest.mark.parametrize("diag", [False, True])
+def test_prompt_states_no_constraint_formula_or_divisor_list(env, diag: bool) -> None:
+    """v3.6: kendala tidak diberikan di muka, pada lengan mana pun (riwayat kosong)."""
+    text = build_prompt(env[0], RunState(), mode="EXPLORE", with_diagnosis=diag)
+    for forbidden in (
+        "<=",
+        "divisors",
+        "divides",
+        "must divide",
+        "px*py",
+        "mm^2",
+        "[1, 2, 4, 7, 8,",
+    ):
+        assert forbidden not in text, forbidden
 
 
 def _section(text: str, start: str, end: str) -> str:

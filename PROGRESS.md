@@ -499,3 +499,10 @@ Branch `feat/M8-llm-methods` (dari `main` @ e000225). Dikerjakan oleh AI atas pe
 - Thinking tetap `MEDIUM` (default model ini `MINIMAL`); `temperature` diabaikan.
 - Sanity diulang dari nol. Run lama (Hydrogen) disimpan di `results/sanity-hydrogen/`, tidak di-resume.
 - PR #19 hanya meng-commit berkas `brief-v3.4.patch` tanpa menerapkannya. Perubahan v3.4 diterapkan di commit ini dan berkas patch dihapus.
+
+## 2026-12-28 — Brief v3.6: prompt tanpa rumus kendala — MENUNGGU PERSETUJUAN (lewat review PR)
+
+- Alasan: `pilot-1` (20 run, 1.200 evaluasi) hanya menghasilkan 5 usulan LLM invalid dari 400.
+- Diubah: `llm/prompts.py`, `DesignSpace.describe()`, snapshot dan tes prompt, brief, `pilot.yaml` (`pilot-2`), `probe.yaml` baru.
+- Belum: uji kecil dan `pilot-2` dengan Gemini + Timeloop asli.
+- Catatan: `aggregate --strict` versi 3.6 menolak meta v3.5; untuk mengolah ulang `pilot-1`, checkout tag `pilot-1`.
