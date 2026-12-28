@@ -197,11 +197,7 @@ class DesignSpace:
             "Design parameters (11):",
             "- tm1, tn1, tk1: L1 tile sizes along M, N, K (positive integers).",
             "- tm2, tn2, tk2: number of L1 tiles per L2 tile along M, N, K (positive integers).",
-            "  L2 tile extents are TM=tm1*tm2, TN=tn1*tn2, TK=tk1*tk2;"
-            " each must divide its dimension:",
-            f"  TM must divide M={w.M}; divisors of M: {divisors(w.M)}",
-            f"  TN must divide N={w.N}; divisors of N: {divisors(w.N)}",
-            f"  TK must divide K={w.K}; divisors of K: {divisors(w.K)}",
+            "  L2 tile extents are TM=tm1*tm2, TN=tn1*tn2, TK=tk1*tk2.",
             f"- loop_order: one of {list(a.loop_orders)} (outermost to innermost;"
             " applies at the L2 and DRAM levels).",
             f"- (px, py): PE array shape, one of {self._pe}.",

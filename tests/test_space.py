@@ -253,7 +253,6 @@ def test_describe_contains_domain_facts(resnet: Workload, arch: ArchSpec) -> Non
     text = DesignSpace(resnet, arch).describe()
     for needle in (
         "784", "128", "1152",
-        "[1, 2, 4, 7, 8, 14, 16, 28, 49, 56, 98, 112, 196, 392, 784]",
         "MNK", "MKN", "NMK", "NKM", "KMN", "KNM",
         "(8, 8)", "(16, 8)", "(16, 16)", "(32, 16)", "(32, 32)", "(64, 32)",
         "[64, 128, 256, 512, 1024, 2048]",
@@ -261,6 +260,8 @@ def test_describe_contains_domain_facts(resnet: Workload, arch: ArchSpec) -> Non
         "tm1", "tn1", "tk1", "tm2", "tn2", "tk2", "loop_order", "px", "py", "b_l1", "b_l2",
     ):  # fmt: skip
         assert needle in text, needle
+    for forbidden in ("divisors", "divide", "[1, 2, 4, 7, 8,"):  # v3.6: tanpa petunjuk kendala
+        assert forbidden not in text, forbidden
 
 
 def test_describe_is_deterministic_and_workload_specific(

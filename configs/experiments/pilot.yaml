@@ -1,6 +1,6 @@
 # Pilot (BRIEF v3.0 §7): 5 metode x 2 workload x seed 42,123 = 20 run x 60 evaluasi.
-# Tag git `pilot-1` sebelum run resmi.
-exp_id: pilot-1
+# Tag git `pilot-2` sebelum run resmi. `pilot-1` (brief v3.5) disimpan dan dilaporkan apa adanya.
+exp_id: pilot-2
 backend: timeloop
 methods: [random, vanilla_gp_bo, llm_only, llm_bo_nofb, cf_llm_bo]
 workloads: [resnet50_conv3x, bert_ffn]
